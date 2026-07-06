@@ -838,6 +838,7 @@ class _MyHomePageState extends State<MyHomePage>
 
     try {
       ApiService.shared.clearHourlyMergedMemoryCache();
+      ApiService.shared.usdtMaintenance = false;
       // Settings 로드 후 다른 API들을 동시에 진행
       final results = await Future.wait([
         ApiService.shared.fetchExchangeRateData(),
@@ -898,9 +899,30 @@ class _MyHomePageState extends State<MyHomePage>
         _loading = false;
       });
       if (context.mounted) {
-        _showRetryDialog();
+        if (ApiService.shared.usdtMaintenance) {
+          _showMaintenanceNoticeDialog();
+        } else {
+          _showRetryDialog();
+        }
       }
     }
+  }
+
+  void _showMaintenanceNoticeDialog() {
+    LiquidGlassDialog.show(
+      context: context,
+      barrierDismissible: true,
+      content: Text(
+        l10n(context).serviceMaintenanceNotice,
+        textAlign: TextAlign.center,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n(context).confirm),
+        ),
+      ],
+    );
   }
 
   Map<DateTime, USDTChartData> _deepCopyUsdtMap(

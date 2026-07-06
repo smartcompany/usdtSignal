@@ -66,6 +66,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loadingFail => '加载失败';
 
   @override
+  String get serviceMaintenanceNotice => '当前正在维护中。';
+
+  @override
   String get moveToSetting => '前往设置';
 
   @override

@@ -202,6 +202,12 @@ abstract class AppLocalizations {
   /// **'불러오기 실패'**
   String get loadingFail;
 
+  /// No description provided for @serviceMaintenanceNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 점검 중입니다.'**
+  String get serviceMaintenanceNotice;
+
   /// No description provided for @moveToSetting.
   ///
   /// In ko, this message translates to:

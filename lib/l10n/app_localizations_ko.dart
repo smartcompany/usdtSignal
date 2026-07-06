@@ -66,6 +66,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get loadingFail => '불러오기 실패';
 
   @override
+  String get serviceMaintenanceNotice => '현재 점검 중입니다.';
+
+  @override
   String get moveToSetting => '설정으로 이동';
 
   @override

@@ -1322,7 +1322,7 @@ class _SimulationPageState extends State<SimulationPage>
   String _buildShareSimulationBody(AppLocalizations loc) {
     final headline = _shareSimulationHeadline(loc);
     final cap = '₩${krwFormat.format(_initialCapitalKrw.round())}';
-    final url = Uri.parse(ApiService.host).resolve('/applink').toString();
+    final url = ApiService.shared.downloadUrl;
     if (results.isEmpty) {
       return [
         headline,

@@ -98,6 +98,21 @@ class ApiService {
   // Settings 캐시
   Map<String, dynamic>? settings;
 
+  /// 업비트 점검 응답이면 true (`/api/usdt-history` 등)
+  bool usdtMaintenance = false;
+
+  static const String upbitMaintenanceErrorCode = 'UPBIT_MAINTENANCE';
+
+  static bool isUpbitMaintenanceResponse(http.Response response) {
+    try {
+      final body = json.decode(utf8.decode(response.bodyBytes));
+      if (body is Map && body['error'] == upbitMaintenanceErrorCode) {
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   Future<Map<String, dynamic>?> fetchKimchiFxDeltaPayload() async {
     try {
       final response = await http
@@ -116,12 +131,11 @@ class ApiService {
 
   Future<double?> fetchLatestUSDTData() async {
     try {
-      // 업비트 API에서 최신 USDT 환율 정보 가져오기
       final response = await http.get(Uri.parse(latestUsdtUrl));
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body)[0]; // API 응답에서 첫 번째 데이터 가져오기
-        return data['trade_price']?.toDouble(); // trade_price 필드에서 환율 값 추출
+        final data = jsonDecode(response.body)[0];
+        return data['trade_price']?.toDouble();
       } else {
         print('USDT 데이터 가져오기 실패: ${response.statusCode}');
         return null;
@@ -196,21 +210,24 @@ class ApiService {
       final data = json.decode(response.body) as Map<String, dynamic>;
       final Map<DateTime, USDTChartData> result = {};
       data.forEach((key, val) {
+        if (val is! Map) return;
         final dateTime = DateTime.parse(key);
-        final usdtChartData = USDTChartData(
+        result[dateTime] = USDTChartData(
           dateTime,
           val['open'].toDouble(),
           val['close'].toDouble(),
           val['high'].toDouble(),
           val['low'].toDouble(),
         );
-        result[dateTime] = usdtChartData;
       });
-
       return result;
-    } else {
-      throw Exception("Failed to fetch USDT data: ${response.statusCode}");
     }
+
+    if (isUpbitMaintenanceResponse(response)) {
+      usdtMaintenance = true;
+      throw Exception(upbitMaintenanceErrorCode);
+    }
+    throw Exception("Failed to fetch USDT data: ${response.statusCode}");
   }
 
   // 환율 데이터
@@ -396,9 +413,13 @@ class ApiService {
       });
       premium.sort((a, b) => a.time.compareTo(b.time));
       return premium;
-    } else {
-      throw Exception("Failed to fetch kimchi premium: ${response.statusCode}");
     }
+
+    if (isUpbitMaintenanceResponse(response)) {
+      usdtMaintenance = true;
+      throw Exception(upbitMaintenanceErrorCode);
+    }
+    throw Exception("Failed to fetch kimchi premium: ${response.statusCode}");
   }
 
   // 전략 데이터
@@ -578,6 +599,15 @@ class ApiService {
       print('배너 광고 ID 가져오기 실패: $e');
     }
     return null;
+  }
+
+  /// 서버 settings `down_load_url` (공유·다운로드 안내). 없으면 `/applink` 폴백.
+  String get downloadUrl {
+    final raw = settings?['down_load_url'];
+    if (raw is String && raw.trim().isNotEmpty) {
+      return raw.trim();
+    }
+    return Uri.parse(host).resolve('/applink').toString();
   }
 
   Future<bool> saveAndSyncUserData(

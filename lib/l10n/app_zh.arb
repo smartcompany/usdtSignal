@@ -33,6 +33,7 @@
   "failedToSaveAlarm": "无法保存通知设置。",
   "failedToload": "数据加载失败。\n是否要重试？",
   "loadingFail": "加载失败",
+  "serviceMaintenanceNotice": "当前正在维护中。",
   "moveToSetting": "前往设置",
   "needPermission": "需要通知权限",
   "permissionRequiredMessage": "要接收通知，需要在设备设置中允许通知权限。\n是否要前往设置？",
