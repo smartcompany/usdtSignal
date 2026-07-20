@@ -222,6 +222,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get kimchiPremiumBuy => '김프 매수';
 
   @override
+  String get kimchiPremiumStopLoss => '김프 손절';
+
+  @override
   String changeFromPreviousDay(Object change) {
     return '전일 대비: $change%';
   }

@@ -87,6 +87,7 @@
   "kimchiPremiumSell": "K-Premium Sell",
   "aiBuy": "AI Buy",
   "kimchiPremiumBuy": "K-Premium Buy",
+  "kimchiPremiumStopLoss": "K-Premium Stop-Loss",
   "changeFromPreviousDay": "D-1: {change}%",
   "exchangeRate": "FX",
   "kimchiPremiumPercent": "K-Premium (%)",

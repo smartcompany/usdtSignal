@@ -31,6 +31,10 @@ class ChartOnlyPage extends StatefulWidget {
   static const sellMarkerImage = AssetImage(
     'assets/markers/arrow_shape_down.png',
   );
+  /// 손절(손실 매도)용 하락 아이콘
+  static const sellStopLossMarkerImage = AssetImage(
+    'assets/markers/arrow_shape_down_stoploss.png',
+  );
 
   // 기존 생성자
   const ChartOnlyPage({
@@ -718,6 +722,13 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
   }
 
   List<ScatterSeries> _buildKimchiTradingSeries(AppLocalizations l10n) {
+    final sold =
+        aiTradeResults
+            .where((r) => r.sellDate != null && r.sellPrice != null)
+            .toList();
+    final profitSells = sold.where((r) => r.profitRate >= 0).toList();
+    final stopLossSells = sold.where((r) => r.profitRate < 0).toList();
+
     return [
       ScatterSeries<dynamic, DateTime>(
         name: l10n.kimchiPremiumBuy,
@@ -734,17 +745,31 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
       ),
       ScatterSeries<dynamic, DateTime>(
         name: l10n.kimchiPremiumSell,
-        dataSource: aiTradeResults.where((r) => r.sellDate != null).toList(),
+        dataSource: profitSells,
         xValueMapper: (r, _) => r.sellDate!,
         yValueMapper: (r, _) => r.sellPrice!,
         markerSettings: MarkerSettings(
           isVisible: _markersVisible,
           shape: DataMarkerType.image,
-          image: ChartOnlyPage.sellMarkerImage, // 틴트 컬러 - 빨간색
+          image: ChartOnlyPage.sellMarkerImage,
           width: 24,
           height: 24,
         ),
       ),
+      if (stopLossSells.isNotEmpty)
+        ScatterSeries<dynamic, DateTime>(
+          name: l10n.kimchiPremiumStopLoss,
+          dataSource: stopLossSells,
+          xValueMapper: (r, _) => r.sellDate!,
+          yValueMapper: (r, _) => r.sellPrice!,
+          markerSettings: MarkerSettings(
+            isVisible: _markersVisible,
+            shape: DataMarkerType.image,
+            image: ChartOnlyPage.sellStopLossMarkerImage,
+            width: 24,
+            height: 24,
+          ),
+        ),
     ];
   }
 
@@ -764,8 +789,10 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
     // 김치 프리미엄 계산은 USDT 값과 환율을 이용
     double kimchiPremiumValue;
 
-    // AI 매도, 김프 매도 일 경우 김치 프리미엄은 simulationResult의 usdExchageRateAtSell을 사용 계산
-    if (args.header == l10n.aiSell || args.header == l10n.kimchiPremiumSell) {
+    // 김프 매도/손절 일 경우 김치 프리미엄은 simulationResult의 usdExchageRateAtSell을 사용 계산
+    if (args.header == l10n.aiSell ||
+        args.header == l10n.kimchiPremiumSell ||
+        args.header == l10n.kimchiPremiumStopLoss) {
       final simulationResult = getSimulationResult(clickedPoint.x);
       kimchiPremiumValue = simulationResult?.gimchiPremiumAtSell() ?? 0.0;
     } else if (args.header == l10n.aiBuy ||

@@ -508,6 +508,12 @@ abstract class AppLocalizations {
   /// **'김프 매수'**
   String get kimchiPremiumBuy;
 
+  /// No description provided for @kimchiPremiumStopLoss.
+  ///
+  /// In ko, this message translates to:
+  /// **'김프 손절'**
+  String get kimchiPremiumStopLoss;
+
   /// No description provided for @changeFromPreviousDay.
   ///
   /// In ko, this message translates to:

@@ -87,6 +87,7 @@
   "kimchiPremiumSell": "泡菜溢价卖出",
   "aiBuy": "AI 买入",
   "kimchiPremiumBuy": "泡菜溢价买入",
+  "kimchiPremiumStopLoss": "泡菜溢价止损",
   "changeFromPreviousDay": "较前一日变化：{change}%",
   "exchangeRate": "汇率",
   "kimchiPremiumPercent": "泡菜溢价 (%)",

@@ -84,6 +84,7 @@
   "kimchiPremiumSell": "김프 매도",
   "aiBuy": "AI 매수",
   "kimchiPremiumBuy": "김프 매수",
+  "kimchiPremiumStopLoss": "김프 손절",
   "changeFromPreviousDay": "전일 대비: {change}%",
   "exchangeRate": "환율",
   "kimchiPremiumPercent": "김치 프리미엄(%)",

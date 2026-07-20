@@ -222,6 +222,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kimchiPremiumBuy => 'K-Premium Buy';
 
   @override
+  String get kimchiPremiumStopLoss => 'K-Premium Stop-Loss';
+
+  @override
   String changeFromPreviousDay(Object change) {
     return 'D-1: $change%';
   }

@@ -66,7 +66,7 @@ lib/
 
 ## 🔗 다운로드
 
-- **iOS**: [App Store](https://apps.apple.com/us/app/usdt-signal/id6746846210)
+- **iOS**: [App Store](https://apps.apple.com/app/id6746846210)
 - **웹**: [웹 버전](https://smartcompany.github.io/flutter_gimchi/)
 
 ## 📧 문의

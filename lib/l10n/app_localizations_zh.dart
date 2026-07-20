@@ -221,6 +221,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get kimchiPremiumBuy => '泡菜溢价买入';
 
   @override
+  String get kimchiPremiumStopLoss => '泡菜溢价止损';
+
+  @override
   String changeFromPreviousDay(Object change) {
     return '较前一日变化：$change%';
   }
