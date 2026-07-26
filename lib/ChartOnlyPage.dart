@@ -345,6 +345,11 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
           ),
           child: SafeArea(
             child: SingleChildScrollView(
+              // 가이드 조작 중 가로 모드 등에서 페이지 스크롤과 충돌 방지
+              physics:
+                  _chartGuide.visible
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
               padding: const EdgeInsets.symmetric(
                 horizontal: 12.0,
                 vertical: 8,

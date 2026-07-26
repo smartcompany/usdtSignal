@@ -2074,6 +2074,11 @@ class _MyHomePageState extends State<MyHomePage>
 
     final singleChildScrollView = SingleChildScrollView(
       controller: _scrollController,
+      // 가이드 조작 중 가로 모드 등에서 페이지 스크롤과 충돌 방지
+      physics:
+          _chartGuide.visible
+              ? const NeverScrollableScrollPhysics()
+              : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8),
         child: Column(
