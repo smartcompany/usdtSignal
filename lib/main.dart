@@ -21,6 +21,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'api_service.dart';
+import 'chart_visible_y_range.dart';
 import 'kimchi_fx_delta.dart';
 import 'kimchi_chart_tooltip.dart';
 import 'utils.dart';
@@ -227,12 +228,13 @@ class MyHomePage extends StatefulWidget {
 class _MyHomePageState extends State<MyHomePage>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   final GlobalKey chartKey = GlobalKey();
+  /// X축(시간)만 줌/팬 — 보이는 구간의 고저에 맞춰 Y축이 자동 맞춤(업비트식).
   final ZoomPanBehavior _zoomPanBehavior = ZoomPanBehavior(
     enablePinching: true,
     enablePanning: true,
     enableDoubleTapZooming: true,
     enableMouseWheelZooming: true,
-    zoomMode: ZoomMode.xy,
+    zoomMode: ZoomMode.x,
   );
   List<ChartData> kimchiPremium = [];
   List<ChartData> usdtPrices = [];
@@ -241,6 +243,13 @@ class _MyHomePageState extends State<MyHomePage>
   bool showKimchiPremium = true; // 김치 프리미엄 표시 여부
   bool showGimchiTrading = false;
   bool showExchangeRate = true; // 환율 표시 여부 추가
+
+  double? _primaryYMin;
+  double? _primaryYMax;
+  double? _kimchiYMin;
+  double? _kimchiYMax;
+  Timer? _yFitDebounce;
+
   String? strategyText;
   List<USDTChartData> usdtChartData = [];
   Map<DateTime, USDTChartData> usdtMap = {};
@@ -743,12 +752,61 @@ class _MyHomePageState extends State<MyHomePage>
 
   @override
   void dispose() {
+    _yFitDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _infoPageController.dispose();
     _purchaseSubscription?.cancel();
     _hourlyMergedUpdatedSub?.cancel();
     _disposeAds();
     super.dispose();
+  }
+
+  void _onChartActualRangeChanged(ActualRangeChangedArgs args) {
+    if (args.orientation != AxisOrientation.horizontal) return;
+    final from = ChartVisibleYRange.parseAxisDate(args.visibleMin);
+    final to = ChartVisibleYRange.parseAxisDate(args.visibleMax);
+    if (from == null || to == null || !to.isAfter(from)) return;
+    _yFitDebounce?.cancel();
+    _yFitDebounce = Timer(const Duration(milliseconds: 24), () {
+      if (!mounted) return;
+      _applyMainChartYAxisFit(from, to);
+    });
+  }
+
+  void _applyMainChartYAxisFit(DateTime from, DateTime to) {
+    final primary = ChartVisibleYRange.primaryPrice(
+      usdt: usdtChartData,
+      exchangeRates: exchangeRates,
+      from: from,
+      to: to,
+      includeUsdt: true,
+      includeExchangeRate: showExchangeRate,
+      useCandleExtremes: showGimchiTrading,
+    );
+    final kimchi =
+        showKimchiPremium
+            ? ChartVisibleYRange.kimchiPremium(
+              kimchiPremium: kimchiPremium,
+              from: from,
+              to: to,
+            )
+            : null;
+    final nextPrimaryMin = primary?.min;
+    final nextPrimaryMax = primary?.max;
+    final nextKimchiMin = kimchi?.min;
+    final nextKimchiMax = kimchi?.max;
+    if (nextPrimaryMin == _primaryYMin &&
+        nextPrimaryMax == _primaryYMax &&
+        nextKimchiMin == _kimchiYMin &&
+        nextKimchiMax == _kimchiYMax) {
+      return;
+    }
+    setState(() {
+      _primaryYMin = nextPrimaryMin;
+      _primaryYMax = nextPrimaryMax;
+      _kimchiYMin = nextKimchiMin;
+      _kimchiYMax = nextKimchiMax;
+    });
   }
 
   // ATT 권한 요청 함수 추가
@@ -1503,20 +1561,6 @@ class _MyHomePageState extends State<MyHomePage>
         });
       },
     );
-  }
-
-  // USDT 최소값 계산 함수
-  double? getUsdtMin(List<USDTChartData> data) {
-    if (data.isEmpty) return null;
-    final min = data.map((e) => e.low).reduce((a, b) => a < b ? a : b) * 0.98;
-    return min < 1300 ? 1300 : min;
-  }
-
-  // USDT 최대값 계산 함수
-  double? getUsdtMax(List<USDTChartData> data) {
-    if (data.isEmpty) return null;
-    final max = data.map((e) => e.high).reduce((a, b) => a > b ? a : b);
-    return max * 1.02;
   }
 
   // 조건 체크 함수
@@ -2584,6 +2628,8 @@ class _MyHomePageState extends State<MyHomePage>
             ),
             child: SfCartesianChart(
               key: ValueKey(_chartGranularity),
+              enableAxisAnimation: false,
+              onActualRangeChanged: _onChartActualRangeChanged,
               plotAreaBackgroundColor: chartSurface,
               plotAreaBorderColor: axisLineColor,
               plotAreaBorderWidth: 0,
@@ -2660,11 +2706,12 @@ class _MyHomePageState extends State<MyHomePage>
                 labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
               ),
               primaryYAxis: NumericAxis(
-                rangePadding: ChartRangePadding.auto,
+                rangePadding: ChartRangePadding.none,
+                anchorRangeToVisiblePoints: true,
+                minimum: _primaryYMin,
+                maximum: _primaryYMax,
                 labelFormat: '{value}',
                 numberFormat: NumberFormat("###,##0.0"),
-                minimum: getUsdtMin(usdtChartData),
-                maximum: getUsdtMax(usdtChartData),
                 axisLine: AxisLine(color: axisLineColor, width: 1),
                 majorGridLines: MajorGridLines(color: gridColor, width: 1),
                 labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
@@ -2680,9 +2727,10 @@ class _MyHomePageState extends State<MyHomePage>
                     majorGridLines: MajorGridLines(color: gridColor, width: 1),
                     labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
                     majorTickLines: MajorTickLines(size: 2, color: cs.error),
-                    rangePadding: ChartRangePadding.round,
-                    minimum: kimchiMin - 0.5,
-                    maximum: kimchiMax + 0.5,
+                    rangePadding: ChartRangePadding.none,
+                    anchorRangeToVisiblePoints: true,
+                    minimum: _kimchiYMin,
+                    maximum: _kimchiYMax,
                   ),
               ],
               zoomPanBehavior: _zoomPanBehavior,

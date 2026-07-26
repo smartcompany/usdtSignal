@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +7,7 @@ import 'package:usdt_signal/simulation_page.dart';
 import 'package:usdt_signal/widgets.dart';
 import 'package:usdt_signal/l10n/app_localizations.dart';
 import 'api_service.dart';
+import 'chart_visible_y_range.dart';
 import 'kimchi_fx_delta.dart';
 import 'kimchi_chart_tooltip.dart';
 import 'utils.dart';
@@ -80,12 +82,22 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
   List aiTradeResults = [];
   bool _markersVisible = true;
 
+  /// 현재 보이는 X 구간에 맞춘 Y축 (줌/팬마다 갱신).
+  double? _primaryYMin;
+  double? _primaryYMax;
+  double? _kimchiYMin;
+  double? _kimchiYMax;
+  Timer? _yFitDebounce;
+  DateTime? _lastFitFrom;
+  DateTime? _lastFitTo;
+
+  /// X축(시간)만 줌/팬 — 보이는 구간의 고저에 맞춰 Y축이 자동 맞춤(업비트식).
   final _zoomPanBehavior = ZoomPanBehavior(
     enablePinching: true,
     enablePanning: true,
     enableDoubleTapZooming: true,
     enableMouseWheelZooming: true,
-    zoomMode: ZoomMode.xy,
+    zoomMode: ZoomMode.x,
   );
 
   late DateTimeAxis primaryXAxis;
@@ -149,9 +161,75 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
 
   @override
   void dispose() {
+    _yFitDebounce?.cancel();
     // 마커를 숨겨서 크래시 방지
     _markersVisible = false;
     super.dispose();
+  }
+
+  void _onActualRangeChanged(ActualRangeChangedArgs args) {
+    if (args.orientation != AxisOrientation.horizontal) return;
+    final from = ChartVisibleYRange.parseAxisDate(args.visibleMin);
+    final to = ChartVisibleYRange.parseAxisDate(args.visibleMax);
+    if (from == null || to == null || !to.isAfter(from)) return;
+    _scheduleYAxisFit(from, to);
+  }
+
+  void _scheduleYAxisFit(DateTime from, DateTime to) {
+    _yFitDebounce?.cancel();
+    _yFitDebounce = Timer(const Duration(milliseconds: 24), () {
+      if (!mounted) return;
+      _applyYAxisFit(from, to);
+    });
+  }
+
+  void _applyYAxisFit(DateTime from, DateTime to) {
+    _lastFitFrom = from;
+    _lastFitTo = to;
+
+    final primary = ChartVisibleYRange.primaryPrice(
+      usdt: widget.usdtChartData,
+      exchangeRates: widget.exchangeRates,
+      from: from,
+      to: to,
+      includeUsdt: true,
+      includeExchangeRate: showExchangeRate,
+      useCandleExtremes: showGimchiTrading,
+    );
+    final kimchi =
+        showKimchiPremium
+            ? ChartVisibleYRange.kimchiPremium(
+              kimchiPremium: widget.kimchiPremium,
+              from: from,
+              to: to,
+            )
+            : null;
+
+    final nextPrimaryMin = primary?.min;
+    final nextPrimaryMax = primary?.max;
+    final nextKimchiMin = kimchi?.min;
+    final nextKimchiMax = kimchi?.max;
+
+    if (nextPrimaryMin == _primaryYMin &&
+        nextPrimaryMax == _primaryYMax &&
+        nextKimchiMin == _kimchiYMin &&
+        nextKimchiMax == _kimchiYMax) {
+      return;
+    }
+
+    setState(() {
+      _primaryYMin = nextPrimaryMin;
+      _primaryYMax = nextPrimaryMax;
+      _kimchiYMin = nextKimchiMin;
+      _kimchiYMax = nextKimchiMax;
+    });
+  }
+
+  void _refitYForLastWindow() {
+    final from = _lastFitFrom;
+    final to = _lastFitTo;
+    if (from == null || to == null) return;
+    _applyYAxisFit(from, to);
   }
 
   Future<void> _openKimchiStrategySettings() async {
@@ -501,6 +579,8 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
     return SfCartesianChart(
       onTooltipRender:
           (TooltipArgs args) => _handleTooltipRender(context, args, l10n),
+      onActualRangeChanged: _onActualRangeChanged,
+      enableAxisAnimation: false,
       plotAreaBackgroundColor: chartSurface,
       plotAreaBorderColor: axisLineColor,
       plotAreaBorderWidth: 0,
@@ -592,17 +672,18 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
     );
   }
 
-  // Y축 설정
+  // Y축 설정 — 줌된 구간의 고저에 맞춤
   NumericAxis _buildPrimaryYAxis(ColorScheme cs) {
     final axisLabelColor = cs.onSurfaceVariant;
     final gridColor = cs.outline.withValues(alpha: 0.28);
     final axisLineColor = cs.outline.withValues(alpha: 0.55);
     return NumericAxis(
-      rangePadding: ChartRangePadding.auto,
+      rangePadding: ChartRangePadding.none,
+      anchorRangeToVisiblePoints: true,
+      minimum: _primaryYMin,
+      maximum: _primaryYMax,
       labelFormat: '{value}',
       numberFormat: NumberFormat("###,##0.0"),
-      minimum: getUsdtMin(widget.usdtChartData),
-      maximum: getUsdtMax(widget.usdtChartData),
       axisLine: AxisLine(color: axisLineColor, width: 1),
       majorGridLines: MajorGridLines(color: gridColor, width: 1),
       labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
@@ -625,9 +706,10 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
           majorGridLines: MajorGridLines(color: gridColor, width: 1),
           labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
           majorTickLines: MajorTickLines(size: 2, color: cs.error),
-          rangePadding: ChartRangePadding.round,
-          minimum: widget.kimchiMin - 0.5,
-          maximum: widget.kimchiMax + 0.5,
+          rangePadding: ChartRangePadding.none,
+          anchorRangeToVisiblePoints: true,
+          minimum: _kimchiYMin,
+          maximum: _kimchiYMax,
         ),
     ];
   }
@@ -942,15 +1024,19 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
                   value: showExchangeRate,
                   label: l10n.exchangeRate,
                   color: const Color(0xFF86EFAC),
-                  onChanged:
-                      (val) => setState(() => showExchangeRate = val ?? true),
+                  onChanged: (val) {
+                    setState(() => showExchangeRate = val ?? true);
+                    _refitYForLastWindow();
+                  },
                 ),
                 CheckBoxItem(
                   value: showKimchiPremium,
                   label: l10n.kimchiPremium,
                   color: const Color(0xFFFBBF24),
-                  onChanged:
-                      (val) => setState(() => showKimchiPremium = val ?? true),
+                  onChanged: (val) {
+                    setState(() => showKimchiPremium = val ?? true);
+                    _refitYForLastWindow();
+                  },
                 ),
                 CheckBoxItem(
                   value: showGimchiTrading,
@@ -983,10 +1069,12 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
                         aiTradeResults = results;
                       });
                       _autoZoomToAITrades();
+                      _refitYForLastWindow();
                     } else {
                       setState(() {
                         aiTradeResults = [];
                       });
+                      _refitYForLastWindow();
                     }
                   },
                 ),
@@ -1057,19 +1145,6 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
         ),
       ),
     );
-  }
-
-  // 아래 함수들은 main.dart에서 복사해서 사용하거나 import 하세요.
-  double? getUsdtMin(List<USDTChartData> data) {
-    if (data.isEmpty) return null;
-    final min = data.map((e) => e.low).reduce((a, b) => a < b ? a : b) * 0.98;
-    return min < 1300 ? 1300 : min;
-  }
-
-  double? getUsdtMax(List<USDTChartData> data) {
-    if (data.isEmpty) return null;
-    final max = data.map((e) => e.high).reduce((a, b) => a > b ? a : b);
-    return max * 1.02;
   }
 
   // 환율 데이터를 날짜로 조회하는 함수 추가
