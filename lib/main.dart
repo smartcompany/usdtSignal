@@ -229,6 +229,7 @@ class MyHomePage extends StatefulWidget {
 class _MyHomePageState extends State<MyHomePage>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   final GlobalKey chartKey = GlobalKey();
+
   /// X축(시간)만 줌/팬 — 보이는 구간의 고저에 맞춰 Y축이 자동 맞춤(업비트식).
   final ZoomPanBehavior _zoomPanBehavior = createChartZoomPanBehavior(
     enablePanning: true,
@@ -2637,9 +2638,14 @@ class _MyHomePageState extends State<MyHomePage>
         return v > 0 ? v : null;
       },
       formatTime:
-          (time) =>
-              DateFormat('yyyy-MM-dd HH:mm', localeTag).format(time.toLocal()),
-      formatPrice: (price) => NumberFormat('###,##0.0', localeTag).format(price),
+          (time) => formatGuideAxisTime(
+            time,
+            hourlyGranularity:
+                _chartGranularity == MainChartGranularity.hourly,
+            localeTag: localeTag,
+          ),
+      formatPrice:
+          (price) => NumberFormat('###,##0.0', localeTag).format(price),
       backgroundColor: cs.inverseSurface,
       foregroundColor: cs.onInverseSurface,
     );
@@ -2656,233 +2662,239 @@ class _MyHomePageState extends State<MyHomePage>
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: cs.outline.withValues(alpha: 0.35)),
             ),
-            child: SfCartesianChart(
-              key: ValueKey(_chartGranularity),
-              enableAxisAnimation: false,
-              onActualRangeChanged: _onChartActualRangeChanged,
-              onCrosshairPositionChanging:
-                  (args) => formatChartCrosshairLabels(
-                    args,
-                    hourlyGranularity:
-                        _chartGranularity == MainChartGranularity.hourly,
-                    localeTag:
-                        Localizations.localeOf(context).toLanguageTag(),
-                  ),
-              onChartTouchInteractionDown: _chartGuide.onTouchDown,
-              onChartTouchInteractionMove: _chartGuide.onTouchMove,
-              onChartTouchInteractionUp: _chartGuide.onTouchUp,
-              onZoomStart: _chartGuide.onZoomEvent,
-              onZooming: _chartGuide.onZoomEvent,
-              onZoomEnd: _chartGuide.onZoomEvent,
-              plotAreaBackgroundColor: chartSurface,
-              plotAreaBorderColor: axisLineColor,
-              plotAreaBorderWidth: 0,
-              onTooltipRender: (TooltipArgs args) {
-                final pi = args.pointIndex;
-                final ix = pi is num ? pi.toInt() : ((pi as int?) ?? 0);
-                final clickedPoint = args.dataPoints?[ix];
-
-                final date =
-                    clickedPoint?.x is DateTime
-                        ? clickedPoint!.x as DateTime
-                        : null;
-                if (date == null) {
-                  return;
-                }
-
-                // Date로 부터 환율 정보를 얻는다.
-                final exchangeRate = _exchangeRateAtChartPoint(date);
-                // Date로 부터 USDT 정보를 얻는다.
-                final usdtValue = _usdtCloseAtChartPoint(date);
-                // 김치 프리미엄 계산은 USDT 값과 환율을 이용
-                final div = exchangeRate.abs() < 1e-9 ? 1.0 : exchangeRate;
-                final kimchiPremiumValue = ((usdtValue - div) / div * 100);
-
-                final localeTag =
-                    Localizations.localeOf(context).toLanguageTag();
-                final nfFx = NumberFormat('#,##0.#', localeTag);
-                final loc = l10n(context);
-                final fxLine =
-                    exchangeRate.abs() >= 1e-9
-                        ? '\n${loc.exchangeRate}: ${nfFx.format(exchangeRate)}'
-                        : '';
-
-                var tooltipText =
-                    '${args.text}$fxLine\n'
-                    '${loc.gimchiPremiem}: ${kimchiPremiumValue.toStringAsFixed(2)}%';
-
-                if (args.header == loc.usdt && exchangeRate > 0) {
-                  final recLines = kimchiTradeRecommendLinesForTooltip(
-                    l10n: loc,
-                    localeTag: localeTag,
-                    exchangeRate: exchangeRate,
-                  );
-                  if (recLines != null) {
-                    tooltipText += '\n$recLines';
-                  }
-                }
-
-                args.text = tooltipText;
-              },
-
-              legend: Legend(
-                isVisible: true,
-                position: LegendPosition.bottom,
-                textStyle: TextStyle(color: axisLabelColor, fontSize: 12),
-              ),
-              margin: const EdgeInsets.all(10),
-              primaryXAxis: DateTimeAxis(
-                edgeLabelPlacement: EdgeLabelPlacement.shift,
-                intervalType:
-                    _chartGranularity == MainChartGranularity.hourly
-                        ? DateTimeIntervalType.hours
-                        : DateTimeIntervalType.days,
-                dateFormat:
-                    _chartGranularity == MainChartGranularity.hourly
-                        ? DateFormat('M/d HH:mm')
-                        : DateFormat.yMd(),
-                rangePadding: ChartRangePadding.additionalEnd,
-                initialZoomFactor: 0.9,
-                initialZoomPosition: 0.8,
-                plotBands: kimchiPlotBands,
-                axisLine: AxisLine(color: axisLineColor, width: 1),
-                majorGridLines: MajorGridLines(color: gridColor, width: 1),
-                labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
-                interactiveTooltip: chartAxisInteractiveTooltip(
-                  color: cs.inverseSurface,
-                  textColor: cs.onInverseSurface,
-                ),
-              ),
-              primaryYAxis: NumericAxis(
-                rangePadding: ChartRangePadding.none,
-                anchorRangeToVisiblePoints: true,
-                minimum: _primaryYMin,
-                maximum: _primaryYMax,
-                labelFormat: '{value}',
-                numberFormat: NumberFormat("###,##0.0"),
-                axisLine: AxisLine(color: axisLineColor, width: 1),
-                majorGridLines: MajorGridLines(color: gridColor, width: 1),
-                labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
-                interactiveTooltip: chartAxisInteractiveTooltip(
-                  color: cs.inverseSurface,
-                  textColor: cs.onInverseSurface,
-                ),
-              ),
-              axes: <ChartAxis>[
-                if (showKimchiPremium)
-                  NumericAxis(
-                    name: 'kimchiAxis',
-                    opposedPosition: true,
-                    labelFormat: '{value}%',
-                    numberFormat: NumberFormat("##0.0"),
-                    axisLine: AxisLine(color: axisLineColor, width: 1),
-                    majorGridLines: MajorGridLines(color: gridColor, width: 1),
-                    labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
-                    majorTickLines: MajorTickLines(size: 2, color: cs.error),
-                    rangePadding: ChartRangePadding.none,
-                    anchorRangeToVisiblePoints: true,
-                    minimum: _kimchiYMin,
-                    maximum: _kimchiYMax,
-                    interactiveTooltip: chartAxisInteractiveTooltip(
-                      enable: false,
+            child: ChartGuideGestureLayer(
+              controller: _chartGuide,
+              child: SfCartesianChart(
+                key: ValueKey(_chartGranularity),
+                enableAxisAnimation: false,
+                onActualRangeChanged: _onChartActualRangeChanged,
+                onCrosshairPositionChanging:
+                    (args) => formatChartCrosshairLabels(
+                      args,
+                      hourlyGranularity:
+                          _chartGranularity == MainChartGranularity.hourly,
+                      localeTag:
+                          Localizations.localeOf(context).toLanguageTag(),
                     ),
+                onZoomStart: _chartGuide.onZoomEvent,
+                onZooming: _chartGuide.onZoomEvent,
+                onZoomEnd: _chartGuide.onZoomEvent,
+                plotAreaBackgroundColor: chartSurface,
+                plotAreaBorderColor: axisLineColor,
+                plotAreaBorderWidth: 0,
+                onTooltipRender: (TooltipArgs args) {
+                  final pi = args.pointIndex;
+                  final ix = pi is num ? pi.toInt() : ((pi as int?) ?? 0);
+                  final clickedPoint = args.dataPoints?[ix];
+
+                  final date =
+                      clickedPoint?.x is DateTime
+                          ? clickedPoint!.x as DateTime
+                          : null;
+                  if (date == null) {
+                    return;
+                  }
+
+                  // Date로 부터 환율 정보를 얻는다.
+                  final exchangeRate = _exchangeRateAtChartPoint(date);
+                  // Date로 부터 USDT 정보를 얻는다.
+                  final usdtValue = _usdtCloseAtChartPoint(date);
+                  // 김치 프리미엄 계산은 USDT 값과 환율을 이용
+                  final div = exchangeRate.abs() < 1e-9 ? 1.0 : exchangeRate;
+                  final kimchiPremiumValue = ((usdtValue - div) / div * 100);
+
+                  final localeTag =
+                      Localizations.localeOf(context).toLanguageTag();
+                  final nfFx = NumberFormat('#,##0.#', localeTag);
+                  final loc = l10n(context);
+                  final fxLine =
+                      exchangeRate.abs() >= 1e-9
+                          ? '\n${loc.exchangeRate}: ${nfFx.format(exchangeRate)}'
+                          : '';
+
+                  var tooltipText =
+                      '${args.text}$fxLine\n'
+                      '${loc.gimchiPremiem}: ${kimchiPremiumValue.toStringAsFixed(2)}%';
+
+                  if (args.header == loc.usdt && exchangeRate > 0) {
+                    final recLines = kimchiTradeRecommendLinesForTooltip(
+                      l10n: loc,
+                      localeTag: localeTag,
+                      exchangeRate: exchangeRate,
+                    );
+                    if (recLines != null) {
+                      tooltipText += '\n$recLines';
+                    }
+                  }
+
+                  args.text = tooltipText;
+                },
+
+                legend: Legend(
+                  isVisible: true,
+                  position: LegendPosition.bottom,
+                  textStyle: TextStyle(color: axisLabelColor, fontSize: 12),
+                ),
+                margin: const EdgeInsets.all(10),
+                primaryXAxis: DateTimeAxis(
+                  edgeLabelPlacement: EdgeLabelPlacement.shift,
+                  intervalType:
+                      _chartGranularity == MainChartGranularity.hourly
+                          ? DateTimeIntervalType.hours
+                          : DateTimeIntervalType.days,
+                  dateFormat:
+                      _chartGranularity == MainChartGranularity.hourly
+                          ? DateFormat('M/d HH:mm')
+                          : DateFormat.yMd(),
+                  rangePadding: ChartRangePadding.additionalEnd,
+                  initialZoomFactor: 0.9,
+                  initialZoomPosition: 0.8,
+                  plotBands: kimchiPlotBands,
+                  axisLine: AxisLine(color: axisLineColor, width: 1),
+                  majorGridLines: MajorGridLines(color: gridColor, width: 1),
+                  labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
+                  interactiveTooltip: chartAxisInteractiveTooltip(
+                    color: cs.inverseSurface,
+                    textColor: cs.onInverseSurface,
                   ),
-              ],
-              zoomPanBehavior: _activeZoomPan,
-              crosshairBehavior: _chartGuide.crosshair,
-              trackballBehavior: _chartGuide.trackball,
-              tooltipBehavior: TooltipBehavior(enable: true, duration: 20000),
-              annotations: [
-                if (nextPoint != null)
-                  CartesianChartAnnotation(
-                    widget: BlinkingMarker(
-                      image:
-                          nextPoint.isBuy
-                              ? ChartOnlyPage.buyMarkerImage
-                              : ChartOnlyPage.sellMarkerImage,
-                      tooltipMessage: getTooltipMessage(
-                        l10n(context),
-                        simulationType,
-                        nextPoint.isBuy,
-                        nextPoint.price,
-                        nextPoint.kimchiPremium,
-                        exchangeRate:
-                            usdtChartData.isEmpty
-                                ? null
-                                : () {
-                                  final er = _exchangeRateAtChartPoint(
-                                    usdtChartData.last.time,
-                                  );
-                                  return er > 0 ? er : null;
-                                }(),
-                        localeTag:
-                            Localizations.localeOf(context).toLanguageTag(),
+                ),
+                primaryYAxis: NumericAxis(
+                  rangePadding: ChartRangePadding.none,
+                  anchorRangeToVisiblePoints: true,
+                  minimum: _primaryYMin,
+                  maximum: _primaryYMax,
+                  labelFormat: '{value}',
+                  numberFormat: NumberFormat("###,##0.0"),
+                  axisLine: AxisLine(color: axisLineColor, width: 1),
+                  majorGridLines: MajorGridLines(color: gridColor, width: 1),
+                  labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
+                  interactiveTooltip: chartAxisInteractiveTooltip(
+                    color: cs.inverseSurface,
+                    textColor: cs.onInverseSurface,
+                  ),
+                ),
+                axes: <ChartAxis>[
+                  if (showKimchiPremium)
+                    NumericAxis(
+                      name: 'kimchiAxis',
+                      opposedPosition: true,
+                      labelFormat: '{value}%',
+                      numberFormat: NumberFormat("##0.0"),
+                      axisLine: AxisLine(color: axisLineColor, width: 1),
+                      majorGridLines: MajorGridLines(
+                        color: gridColor,
+                        width: 1,
+                      ),
+                      labelStyle: TextStyle(
+                        color: axisLabelColor,
+                        fontSize: 11,
+                      ),
+                      majorTickLines: MajorTickLines(size: 2, color: cs.error),
+                      rangePadding: ChartRangePadding.none,
+                      anchorRangeToVisiblePoints: true,
+                      minimum: _kimchiYMin,
+                      maximum: _kimchiYMax,
+                      interactiveTooltip: chartAxisInteractiveTooltip(
+                        enable: false,
                       ),
                     ),
-                    coordinateUnit: CoordinateUnit.point,
-                    x:
-                        usdtChartData.isNotEmpty
-                            ? usdtChartData.last.time
-                            : DateTime.now(),
-                    y: nextPoint.price,
-                  ),
-                if (usdtChartData.isNotEmpty)
-                  CartesianChartAnnotation(
-                    widget: const BlinkingDot(
-                      color: Color(0xFF7EB8FF),
-                      size: 8,
+                ],
+                zoomPanBehavior: _activeZoomPan,
+                crosshairBehavior: _chartGuide.crosshair,
+                trackballBehavior: _chartGuide.trackball,
+                tooltipBehavior: TooltipBehavior(enable: true, duration: 20000),
+                annotations: [
+                  if (nextPoint != null)
+                    CartesianChartAnnotation(
+                      widget: BlinkingMarker(
+                        image:
+                            nextPoint.isBuy
+                                ? ChartOnlyPage.buyMarkerImage
+                                : ChartOnlyPage.sellMarkerImage,
+                        tooltipMessage: getTooltipMessage(
+                          l10n(context),
+                          simulationType,
+                          nextPoint.isBuy,
+                          nextPoint.price,
+                          nextPoint.kimchiPremium,
+                          exchangeRate:
+                              usdtChartData.isEmpty
+                                  ? null
+                                  : () {
+                                    final er = _exchangeRateAtChartPoint(
+                                      usdtChartData.last.time,
+                                    );
+                                    return er > 0 ? er : null;
+                                  }(),
+                          localeTag:
+                              Localizations.localeOf(context).toLanguageTag(),
+                        ),
+                      ),
+                      coordinateUnit: CoordinateUnit.point,
+                      x:
+                          usdtChartData.isNotEmpty
+                              ? usdtChartData.last.time
+                              : DateTime.now(),
+                      y: nextPoint.price,
                     ),
-                    coordinateUnit: CoordinateUnit.point,
-                    x: usdtChartData.last.time,
-                    y: usdtChartData.last.close,
-                  ),
-              ],
-              series: <CartesianSeries>[
-                if (!showGimchiTrading)
-                  // 일반 라인 차트 (USDT)
-                  LineSeries<USDTChartData, DateTime>(
-                    name: l10n(context).usdt,
-                    dataSource: usdtChartData,
-                    xValueMapper: (USDTChartData data, _) => data.time,
-                    yValueMapper: (USDTChartData data, _) => data.close,
-                    color: const Color(0xFF7EB8FF),
-                    animationDuration: 0,
-                  )
-                else
-                  // 기존 캔들 차트
-                  CandleSeries<USDTChartData, DateTime>(
-                    name: l10n(context).usdt,
-                    dataSource: usdtChartData,
-                    xValueMapper: (USDTChartData data, _) => data.time,
-                    lowValueMapper: (USDTChartData data, _) => data.low,
-                    highValueMapper: (USDTChartData data, _) => data.high,
-                    openValueMapper: (USDTChartData data, _) => data.open,
-                    closeValueMapper: (USDTChartData data, _) => data.close,
-                    bearColor: const Color(0xFF7EB8FF),
-                    bullColor: const Color(0xFFF87171),
-                    animationDuration: 0,
-                  ),
-                // 환율 그래프를 showExchangeRate가 true일 때만 표시
-                if (showExchangeRate)
-                  LineSeries<ChartData, DateTime>(
-                    name: l10n(context).exchangeRate,
-                    dataSource: exchangeRates,
-                    xValueMapper: (ChartData data, _) => data.time,
-                    yValueMapper: (ChartData data, _) => data.value,
-                    color: const Color(0xFF86EFAC),
-                    animationDuration: 0,
-                  ),
-                if (showKimchiPremium)
-                  LineSeries<ChartData, DateTime>(
-                    name: '${l10n(context).gimchiPremiem}(%)',
-                    dataSource: kimchiPremium,
-                    xValueMapper: (ChartData data, _) => data.time,
-                    yValueMapper: (ChartData data, _) => data.value,
-                    color: const Color(0xFFFBBF24),
-                    yAxisName: 'kimchiAxis',
-                    animationDuration: 0,
-                  ),
-              ],
+                  if (usdtChartData.isNotEmpty)
+                    CartesianChartAnnotation(
+                      widget: const BlinkingDot(
+                        color: Color(0xFF7EB8FF),
+                        size: 8,
+                      ),
+                      coordinateUnit: CoordinateUnit.point,
+                      x: usdtChartData.last.time,
+                      y: usdtChartData.last.close,
+                    ),
+                ],
+                series: <CartesianSeries>[
+                  if (!showGimchiTrading)
+                    // 일반 라인 차트 (USDT)
+                    LineSeries<USDTChartData, DateTime>(
+                      name: l10n(context).usdt,
+                      dataSource: usdtChartData,
+                      xValueMapper: (USDTChartData data, _) => data.time,
+                      yValueMapper: (USDTChartData data, _) => data.close,
+                      color: const Color(0xFF7EB8FF),
+                      animationDuration: 0,
+                    )
+                  else
+                    // 기존 캔들 차트
+                    CandleSeries<USDTChartData, DateTime>(
+                      name: l10n(context).usdt,
+                      dataSource: usdtChartData,
+                      xValueMapper: (USDTChartData data, _) => data.time,
+                      lowValueMapper: (USDTChartData data, _) => data.low,
+                      highValueMapper: (USDTChartData data, _) => data.high,
+                      openValueMapper: (USDTChartData data, _) => data.open,
+                      closeValueMapper: (USDTChartData data, _) => data.close,
+                      bearColor: const Color(0xFF7EB8FF),
+                      bullColor: const Color(0xFFF87171),
+                      animationDuration: 0,
+                    ),
+                  // 환율 그래프를 showExchangeRate가 true일 때만 표시
+                  if (showExchangeRate)
+                    LineSeries<ChartData, DateTime>(
+                      name: l10n(context).exchangeRate,
+                      dataSource: exchangeRates,
+                      xValueMapper: (ChartData data, _) => data.time,
+                      yValueMapper: (ChartData data, _) => data.value,
+                      color: const Color(0xFF86EFAC),
+                      animationDuration: 0,
+                    ),
+                  if (showKimchiPremium)
+                    LineSeries<ChartData, DateTime>(
+                      name: '${l10n(context).gimchiPremiem}(%)',
+                      dataSource: kimchiPremium,
+                      xValueMapper: (ChartData data, _) => data.time,
+                      yValueMapper: (ChartData data, _) => data.value,
+                      color: const Color(0xFFFBBF24),
+                      yAxisName: 'kimchiAxis',
+                      animationDuration: 0,
+                    ),
+                ],
+              ),
             ),
           ),
         ),

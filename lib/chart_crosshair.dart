@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
@@ -24,10 +24,7 @@ ZoomPanBehavior createChartZoomPanBehavior({bool enablePanning = true}) {
   );
 }
 
-/// 한 번 탭 → 가이드 표시, 다시 탭 → 숨김.
-/// 가이드 ON + 드래그 → 점선 이동 / 가이드 OFF + 드래그 → 차트 팬.
-///
-/// Syncfusion `singleTap`은 숨김 토글과 충돌하므로 [ActivationMode.none]으로 직접 제어합니다.
+/// 가이드 상태·십자선/트랙볼. 입력은 [ChartGuideGestureLayer]가 전달합니다.
 class ChartGuideController {
   ChartGuideController({
     Color? lineColor,
@@ -59,19 +56,11 @@ class ChartGuideController {
   late final TrackballBehavior trackball;
 
   bool visible = false;
-  bool _visibleAtTouchDown = false;
-  bool _draggedThisGesture = false;
-  Offset? _touchDown;
-  /// 현재 가이드(점선) 픽셀 위치.
   Offset? _lastPosition;
-  /// 이번 드래그 시작 시점의 가이드 위치 (손가락으로 점프하지 않고 델타만 적용).
-  Offset? _guideAtDragStart;
-  /// 이번 제스처 중 손가락이 움직인 최대 거리 (왕복해도 드래그로 인식).
-  double _maxDragDistance = 0;
-  /// 핀치/더블탭 줌 직후 pointer up이 탭으로 오인되어 가이드가 켜지는 것 방지.
-  DateTime? _suppressShowUntil;
+  DateTime? _axisX;
+  double? _axisY;
+  DateTime? _suppressTapUntil;
 
-  static const double _tapSlop = 28;
   static const Duration _zoomSuppressDuration = Duration(milliseconds: 450);
 
   String usdtLabel = '';
@@ -97,91 +86,40 @@ class ChartGuideController {
     this.foregroundColor = foregroundColor;
   }
 
-  void onTouchDown(ChartTouchInteractionArgs args) {
-    final local = _toCrosshairLocal(args.position);
-    _touchDown = local;
-    _visibleAtTouchDown = visible;
-    _draggedThisGesture = false;
-    _maxDragDistance = 0;
-    // 이미 보이는 가이드를 드래그할 때는 현재 위치에서 이어 이동
-    _guideAtDragStart = visible ? _lastPosition : null;
-  }
-
-  void onTouchMove(ChartTouchInteractionArgs args) {
-    if (!visible) return;
-    if (_isShowSuppressed) return;
-    final local = _toCrosshairLocal(args.position);
-    final touchStart = _touchDown;
-    if (touchStart != null) {
-      final d = (local - touchStart).distance;
-      if (d > _maxDragDistance) _maxDragDistance = d;
-      if (_maxDragDistance > _tapSlop) {
-        _draggedThisGesture = true;
-      }
-    }
-    final guideStart = _guideAtDragStart ?? _lastPosition;
-    if (touchStart == null || guideStart == null) {
-      _lastPosition = local;
-      _moveTo(local);
+  void onTap(Offset globalPosition) {
+    if (_isTapSuppressed) return;
+    if (visible) {
+      hide();
       return;
     }
-    final next = guideStart + (local - touchStart);
+    show(_toCrosshairLocalFromGlobal(globalPosition));
+  }
+
+  void onPanUpdate(Offset delta) {
+    if (!visible) return;
+    final current = _lastPosition;
+    if (current == null) return;
+    final next = current + delta;
     _lastPosition = next;
     _moveTo(next);
   }
 
-  void onTouchUp(ChartTouchInteractionArgs args) {
-    final local = _toCrosshairLocal(args.position);
-    final start = _touchDown;
-    final dragged = _draggedThisGesture || _maxDragDistance > _tapSlop;
-    _touchDown = null;
-    _guideAtDragStart = null;
-    _draggedThisGesture = false;
-    _maxDragDistance = 0;
-
-    final dragDistance = start == null ? 0.0 : (local - start).distance;
-    final isTap = !dragged && dragDistance <= _tapSlop;
-
-    // 줌 제스처가 끝난 직후의 up은 탭으로 보지 않음
-    if (_isShowSuppressed) {
-      return;
-    }
-
-    if (_visibleAtTouchDown) {
-      // 드래그(또는 드래그 중 손 뗌)면 유지. 짧은 탭만 숨김.
-      if (isTap) {
-        hide();
-      } else {
-        // 드래그 종료 후에도 마지막 위치에 다시 그려 깜빡임/소실 방지
-        final p = _lastPosition;
-        if (visible && p != null) _moveTo(p);
-      }
-      return;
-    }
-
-    // 가이드 꺼짐: 짧은 탭만 표시. 드래그는 차트 팬에 맡김.
-    if (isTap) {
-      show(local);
-    }
+  void onPanEnd() {
+    final p = _lastPosition;
+    if (visible && p != null) _moveTo(p);
   }
 
-  /// 핀치·더블탭·버튼 줌 등 ZoomPan 이벤트. 가이드를 끄고 잠시 탭 표시를 막습니다.
+  /// 핀치 줌 직후 오인 탭으로 가이드가 켜지는 것만 막습니다.
+  /// (여기서 hide 하면 표시 직후/드래그 중 줌 콜백에 가이드가 사라집니다.)
   void onZoomEvent([ZoomPanArgs? _]) {
-    // 가이드 드래그 중이면 줌 콜백으로 가이드를 끄지 않음
-    if (_visibleAtTouchDown && (_draggedThisGesture || _maxDragDistance > 0)) {
-      return;
-    }
-    _suppressShowUntil = DateTime.now().add(_zoomSuppressDuration);
-    if (visible) {
-      hide();
-    }
+    _suppressTapUntil = DateTime.now().add(_zoomSuppressDuration);
   }
 
-  bool get _isShowSuppressed {
-    final until = _suppressShowUntil;
+  bool get _isTapSuppressed {
+    final until = _suppressTapUntil;
     if (until == null) return false;
     if (DateTime.now().isBefore(until)) return true;
-    _suppressShowUntil = null;
+    _suppressTapUntil = null;
     return false;
   }
 
@@ -189,16 +127,14 @@ class ChartGuideController {
     _lastPosition = localPosition;
     final wasVisible = visible;
     visible = true;
+    _moveTo(localPosition);
     if (!wasVisible) {
-      // 팬 OFF로 바꾼 뒤 다음 프레임에 점선 표시 (rebuild에 안 지워지게)
       onVisibilityChanged?.call();
       SchedulerBinding.instance.addPostFrameCallback((_) {
         if (!visible) return;
         final p = _lastPosition;
         if (p != null) _moveTo(p);
       });
-    } else {
-      _moveTo(localPosition);
     }
   }
 
@@ -206,49 +142,79 @@ class ChartGuideController {
     crosshair.hide();
     trackball.hide();
     _lastPosition = null;
+    _axisX = null;
+    _axisY = null;
     if (!visible) return;
     visible = false;
-    // 팬 ON 복구
     onVisibilityChanged?.call();
   }
 
   void _moveTo(Offset localPosition) {
+    _updateAxisValuesAt(localPosition);
     crosshair.show(localPosition.dx, localPosition.dy, 'pixel');
     trackball.show(localPosition.dx, localPosition.dy, 'pixel');
   }
 
-  /// ChartTouchInteraction 좌표(차트 영역) → Crosshair parentBox 좌표.
-  /// 축·여백 때문에 변환 없이 쓰면 십자가 터치보다 오른쪽으로 어긋납니다.
-  Offset _toCrosshairLocal(Offset chartAreaLocal) {
+  /// 십자선 픽셀 위치 → primary X/Y 축 값.
+  void _updateAxisValuesAt(Offset localPosition) {
+    final parent = crosshair.parentBox;
+    if (parent == null || !parent.attached || !parent.hasSize) return;
+    try {
+      final dynamic area = parent;
+      final dynamic xAxis = area.xAxis;
+      final dynamic yAxis = area.yAxis;
+      if (xAxis != null) {
+        final Rect bounds = xAxis.paintBounds as Rect;
+        final num xVal = xAxis.pixelToPoint(
+          bounds,
+          localPosition.dx,
+          localPosition.dy,
+        ) as num;
+        if (!xVal.isNaN) {
+          _axisX = DateTime.fromMillisecondsSinceEpoch(xVal.toInt());
+        }
+      }
+      if (yAxis != null) {
+        final Rect bounds = yAxis.paintBounds as Rect;
+        final num yVal = yAxis.pixelToPoint(
+          bounds,
+          localPosition.dx,
+          localPosition.dy,
+        ) as num;
+        if (!yVal.isNaN) {
+          _axisY = yVal.toDouble();
+        }
+      }
+    } catch (_) {
+      // Syncfusion 내부 타입 접근 실패 시 이전 값 유지
+    }
+  }
+
+  Offset _toCrosshairLocalFromGlobal(Offset globalPosition) {
     final behavior = crosshair.parentBox;
     if (behavior == null || !behavior.attached || !behavior.hasSize) {
-      return chartAreaLocal;
-    }
-    final parent = behavior.parent;
-    if (parent is! RenderBox || !parent.hasSize) {
-      return chartAreaLocal;
+      return globalPosition;
     }
     try {
-      final global = parent.localToGlobal(chartAreaLocal);
-      return behavior.globalToLocal(global);
+      return behavior.globalToLocal(globalPosition);
     } catch (_) {
-      return chartAreaLocal;
+      return globalPosition;
     }
   }
 
   Widget _buildTooltip(BuildContext context, TrackballDetails details) {
-    final time = chartGuideDateTime(details);
-    if (time == null) return const SizedBox.shrink();
+    final time = _axisX;
+    final y = _axisY;
+    if (time == null && y == null) return const SizedBox.shrink();
 
-    final price = usdtPriceAt?.call(time) ?? chartGuidePointPrice(details);
     final cs = Theme.of(context).colorScheme;
     final bg = backgroundColor ?? cs.inverseSurface;
     final fg = foregroundColor ?? cs.onInverseSurface;
-    final timeText = formatTime?.call(time) ?? time.toLocal().toString();
     final lines = <String>[
-      timeText,
-      if (price != null)
-        '$usdtLabel  ${formatPrice?.call(price) ?? price.toString()}',
+      if (time != null)
+        formatTime?.call(time) ?? time.toLocal().toString(),
+      if (y != null)
+        formatPrice?.call(y) ?? y.toString(),
     ];
 
     return Container(
@@ -274,6 +240,136 @@ class ChartGuideController {
   }
 }
 
+/// [Listener] + Flutter 공식 touchSlop으로 탭/드래그 구분.
+/// 가이드 ON일 때는 [AbsorbPointer]로 차트에 포인터가 가지 않게 해
+/// 드래그 중 차트가 제스처를 가로채 가이드가 탭으로 오인·사라지는 것을 막습니다.
+class ChartGuideGestureLayer extends StatefulWidget {
+  const ChartGuideGestureLayer({
+    super.key,
+    required this.controller,
+    required this.child,
+  });
+
+  final ChartGuideController controller;
+  final Widget child;
+
+  @override
+  State<ChartGuideGestureLayer> createState() => _ChartGuideGestureLayerState();
+}
+
+class _ChartGuideGestureLayerState extends State<ChartGuideGestureLayer> {
+  int? _activePointer;
+  Offset? _downGlobal;
+  Offset? _lastGlobal;
+  bool _exceededTouchSlop = false;
+  bool _guideWasVisibleOnDown = false;
+  bool _didPanGuide = false;
+
+  double get _touchSlop {
+    return MediaQuery.maybeOf(context)?.gestureSettings.touchSlop ?? kTouchSlop;
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    _activePointer = event.pointer;
+    _downGlobal = event.position;
+    _lastGlobal = event.position;
+    _exceededTouchSlop = false;
+    _didPanGuide = false;
+    _guideWasVisibleOnDown = widget.controller.visible;
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (event.pointer != _activePointer || _downGlobal == null) return;
+
+    if (!_exceededTouchSlop &&
+        (event.position - _downGlobal!).distance > _touchSlop) {
+      _exceededTouchSlop = true;
+    }
+
+    final prev = _lastGlobal ?? event.position;
+    final delta = event.position - prev;
+    _lastGlobal = event.position;
+
+    // 가이드 ON + slop 초과 → 점선 이동 (이후 이 제스처는 탭으로 숨기지 않음)
+    if (_guideWasVisibleOnDown &&
+        widget.controller.visible &&
+        _exceededTouchSlop &&
+        delta != Offset.zero) {
+      _didPanGuide = true;
+      widget.controller.onPanUpdate(delta);
+    }
+  }
+
+  void _onPointerUp(PointerUpEvent event) {
+    if (event.pointer != _activePointer) return;
+    final exceeded = _exceededTouchSlop;
+    final guideOnDown = _guideWasVisibleOnDown;
+    final didPan = _didPanGuide;
+    _resetPointerState();
+
+    // 가이드를 드래그한 제스처면 절대 숨기지 않음
+    if (didPan) {
+      widget.controller.onPanEnd();
+      return;
+    }
+
+    if (!exceeded) {
+      widget.controller.onTap(event.position);
+      return;
+    }
+
+    if (guideOnDown) {
+      widget.controller.onPanEnd();
+    }
+  }
+
+  void _onPointerCancel(PointerCancelEvent event) {
+    if (event.pointer != _activePointer) return;
+    final didPan = _didPanGuide;
+    _resetPointerState();
+    if (didPan) {
+      widget.controller.onPanEnd();
+    }
+  }
+
+  void _resetPointerState() {
+    _activePointer = null;
+    _downGlobal = null;
+    _lastGlobal = null;
+    _exceededTouchSlop = false;
+    _guideWasVisibleOnDown = false;
+    _didPanGuide = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final guideOn = widget.controller.visible;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _onPointerDown,
+      onPointerMove: _onPointerMove,
+      onPointerUp: _onPointerUp,
+      onPointerCancel: _onPointerCancel,
+      child: AbsorbPointer(
+        // 가이드 ON이면 차트가 포인터를 받지 못함 → 드래그 중 오인 탭/줌 방지
+        absorbing: guideOn,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// 가이드/축 라벨용 시간 문자열. 일봉은 날짜만, 시간봉은 시(時)까지.
+String formatGuideAxisTime(
+  DateTime time, {
+  required bool hourlyGranularity,
+  String? localeTag,
+}) {
+  final local = time.toLocal();
+  final pattern = hourlyGranularity ? 'yyyy-MM-dd HH' : 'yyyy-MM-dd';
+  return DateFormat(pattern, localeTag).format(local);
+}
+
 /// Crosshair 축 라벨: X는 날짜·시간, 주 Y축은 가격 포맷.
 void formatChartCrosshairLabels(
   CrosshairRenderArgs args, {
@@ -284,8 +380,11 @@ void formatChartCrosshairLabels(
   if (args.orientation == AxisOrientation.horizontal) {
     final time = _asDateTime(value);
     if (time == null) return;
-    final pattern = hourlyGranularity ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd';
-    args.text = DateFormat(pattern, localeTag).format(time.toLocal());
+    args.text = formatGuideAxisTime(
+      time,
+      hourlyGranularity: hourlyGranularity,
+      localeTag: localeTag,
+    );
     return;
   }
 

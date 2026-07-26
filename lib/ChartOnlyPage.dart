@@ -588,7 +588,6 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
 
     final localeTag = Localizations.localeOf(context).toLanguageTag();
     final priceFormat = NumberFormat('###,##0.0', localeTag);
-    final guideTimeFormat = DateFormat('yyyy-MM-dd HH:mm', localeTag);
 
     _chartGuide.bind(
       usdtLabel: l10n.usdt,
@@ -596,13 +595,20 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
         final v = getUsdtValue(time);
         return v > 0 ? v : null;
       },
-      formatTime: (time) => guideTimeFormat.format(time.toLocal()),
+      formatTime:
+          (time) => formatGuideAxisTime(
+            time,
+            hourlyGranularity: widget.hourlyGranularity,
+            localeTag: localeTag,
+          ),
       formatPrice: priceFormat.format,
       backgroundColor: cs.inverseSurface,
       foregroundColor: cs.onInverseSurface,
     );
 
-    return SfCartesianChart(
+    return ChartGuideGestureLayer(
+      controller: _chartGuide,
+      child: SfCartesianChart(
       onTooltipRender:
           (TooltipArgs args) => _handleTooltipRender(context, args, l10n),
       onActualRangeChanged: _onActualRangeChanged,
@@ -612,9 +618,6 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
             hourlyGranularity: widget.hourlyGranularity,
             localeTag: localeTag,
           ),
-      onChartTouchInteractionDown: _chartGuide.onTouchDown,
-      onChartTouchInteractionMove: _chartGuide.onTouchMove,
-      onChartTouchInteractionUp: _chartGuide.onTouchUp,
       onZoomStart: _chartGuide.onZoomEvent,
       onZooming: _chartGuide.onZoomEvent,
       onZoomEnd: _chartGuide.onZoomEvent,
@@ -683,6 +686,7 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
           ),
       ],
       series: [..._buildChartSeries(l10n)],
+    ),
     );
   }
 
