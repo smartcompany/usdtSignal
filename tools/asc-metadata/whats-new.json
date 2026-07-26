@@ -1,0 +1,5 @@
+{
+  "ko": "• 차트 확대·이동 시 보이는 구간의 최고·최저가에 맞춰 Y축이 자동 조정됩니다\n• 가격 움직임이 차트 영역에 더 꽉 차게 보여, 짧은 구간도 읽기 쉬워졌습니다\n• 김치 프리미엄 축도 가로 확대·이동에 맞춰 함께 조정됩니다",
+  "en-US": "• When you zoom or pan, the Y-axis now auto-fits the high and low of the visible range\n• Price action fills the chart more clearly, even on shorter windows\n• The kimchi premium axis adjusts along with horizontal zoom and pan",
+  "zh-Hans": "• 缩放或平移时，Y 轴会按可见区间的最高与最低自动适配\n• 价格走势在图表区域更易读，短周期也更清晰\n• 泡菜溢价轴会随横向缩放与平移一并调整"
+}

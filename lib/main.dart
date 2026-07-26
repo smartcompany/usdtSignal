@@ -21,6 +21,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'api_service.dart';
+import 'chart_crosshair.dart';
 import 'chart_visible_y_range.dart';
 import 'kimchi_fx_delta.dart';
 import 'kimchi_chart_tooltip.dart';
@@ -229,13 +230,21 @@ class _MyHomePageState extends State<MyHomePage>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   final GlobalKey chartKey = GlobalKey();
   /// X축(시간)만 줌/팬 — 보이는 구간의 고저에 맞춰 Y축이 자동 맞춤(업비트식).
-  final ZoomPanBehavior _zoomPanBehavior = ZoomPanBehavior(
-    enablePinching: true,
+  final ZoomPanBehavior _zoomPanBehavior = createChartZoomPanBehavior(
     enablePanning: true,
-    enableDoubleTapZooming: true,
-    enableMouseWheelZooming: true,
-    zoomMode: ZoomMode.x,
   );
+
+  /// 가이드 표시 중에는 팬 대신 점선 이동.
+  final ZoomPanBehavior _zoomPanWhileGuide = createChartZoomPanBehavior(
+    enablePanning: false,
+  );
+
+  /// 한 번 탭 → 가로·세로 점선 + 날짜/테더 가격, 다시 탭 → 숨김.
+  late final ChartGuideController _chartGuide;
+
+  ZoomPanBehavior get _activeZoomPan =>
+      _chartGuide.visible ? _zoomPanWhileGuide : _zoomPanBehavior;
+
   List<ChartData> kimchiPremium = [];
   List<ChartData> usdtPrices = [];
   List<ChartData> exchangeRates = [];
@@ -325,6 +334,12 @@ class _MyHomePageState extends State<MyHomePage>
   @override
   void initState() {
     super.initState();
+
+    _chartGuide = ChartGuideController(
+      onVisibilityChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
 
     WidgetsBinding.instance.addObserver(this);
     SimulationCondition.instance.initialize();
@@ -2614,6 +2629,21 @@ class _MyHomePageState extends State<MyHomePage>
       currentPrice: usdtChartData.safeLast?.close,
     );
 
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
+    _chartGuide.bind(
+      usdtLabel: l10n(context).usdt,
+      usdtPriceAt: (time) {
+        final v = _usdtCloseAtChartPoint(time);
+        return v > 0 ? v : null;
+      },
+      formatTime:
+          (time) =>
+              DateFormat('yyyy-MM-dd HH:mm', localeTag).format(time.toLocal()),
+      formatPrice: (price) => NumberFormat('###,##0.0', localeTag).format(price),
+      backgroundColor: cs.inverseSurface,
+      foregroundColor: cs.onInverseSurface,
+    );
+
     return Stack(
       children: [
         Container(
@@ -2630,6 +2660,20 @@ class _MyHomePageState extends State<MyHomePage>
               key: ValueKey(_chartGranularity),
               enableAxisAnimation: false,
               onActualRangeChanged: _onChartActualRangeChanged,
+              onCrosshairPositionChanging:
+                  (args) => formatChartCrosshairLabels(
+                    args,
+                    hourlyGranularity:
+                        _chartGranularity == MainChartGranularity.hourly,
+                    localeTag:
+                        Localizations.localeOf(context).toLanguageTag(),
+                  ),
+              onChartTouchInteractionDown: _chartGuide.onTouchDown,
+              onChartTouchInteractionMove: _chartGuide.onTouchMove,
+              onChartTouchInteractionUp: _chartGuide.onTouchUp,
+              onZoomStart: _chartGuide.onZoomEvent,
+              onZooming: _chartGuide.onZoomEvent,
+              onZoomEnd: _chartGuide.onZoomEvent,
               plotAreaBackgroundColor: chartSurface,
               plotAreaBorderColor: axisLineColor,
               plotAreaBorderWidth: 0,
@@ -2704,6 +2748,10 @@ class _MyHomePageState extends State<MyHomePage>
                 axisLine: AxisLine(color: axisLineColor, width: 1),
                 majorGridLines: MajorGridLines(color: gridColor, width: 1),
                 labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
+                interactiveTooltip: chartAxisInteractiveTooltip(
+                  color: cs.inverseSurface,
+                  textColor: cs.onInverseSurface,
+                ),
               ),
               primaryYAxis: NumericAxis(
                 rangePadding: ChartRangePadding.none,
@@ -2715,6 +2763,10 @@ class _MyHomePageState extends State<MyHomePage>
                 axisLine: AxisLine(color: axisLineColor, width: 1),
                 majorGridLines: MajorGridLines(color: gridColor, width: 1),
                 labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
+                interactiveTooltip: chartAxisInteractiveTooltip(
+                  color: cs.inverseSurface,
+                  textColor: cs.onInverseSurface,
+                ),
               ),
               axes: <ChartAxis>[
                 if (showKimchiPremium)
@@ -2731,9 +2783,14 @@ class _MyHomePageState extends State<MyHomePage>
                     anchorRangeToVisiblePoints: true,
                     minimum: _kimchiYMin,
                     maximum: _kimchiYMax,
+                    interactiveTooltip: chartAxisInteractiveTooltip(
+                      enable: false,
+                    ),
                   ),
               ],
-              zoomPanBehavior: _zoomPanBehavior,
+              zoomPanBehavior: _activeZoomPan,
+              crosshairBehavior: _chartGuide.crosshair,
+              trackballBehavior: _chartGuide.trackball,
               tooltipBehavior: TooltipBehavior(enable: true, duration: 20000),
               annotations: [
                 if (nextPoint != null)
@@ -2843,7 +2900,7 @@ class _MyHomePageState extends State<MyHomePage>
               tooltip: '차트 리셋',
               onPressed: () {
                 setState(() {
-                  _zoomPanBehavior.reset();
+                  _activeZoomPan.reset();
                 });
               },
             ),
@@ -2893,13 +2950,14 @@ class _MyHomePageState extends State<MyHomePage>
             ),
           ),
         ),
-        // 줌 인/아웃 버튼 (플롯 영역 하단 중앙, X축/레전드 위에 떠 있도록)
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 60,
-          child: Center(child: _buildZoomControls(cs, _zoomPanBehavior)),
-        ),
+        // 줌 인/아웃 버튼 (웹·데스크톱만 — 모바일은 핀치 줌)
+        if (showChartZoomButtons)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 60,
+            child: Center(child: _buildZoomControls(cs, _activeZoomPan)),
+          ),
       ],
     );
   }

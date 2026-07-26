@@ -7,6 +7,7 @@ import 'package:usdt_signal/simulation_page.dart';
 import 'package:usdt_signal/widgets.dart';
 import 'package:usdt_signal/l10n/app_localizations.dart';
 import 'api_service.dart';
+import 'chart_crosshair.dart';
 import 'chart_visible_y_range.dart';
 import 'kimchi_fx_delta.dart';
 import 'kimchi_chart_tooltip.dart';
@@ -92,13 +93,16 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
   DateTime? _lastFitTo;
 
   /// X축(시간)만 줌/팬 — 보이는 구간의 고저에 맞춰 Y축이 자동 맞춤(업비트식).
-  final _zoomPanBehavior = ZoomPanBehavior(
-    enablePinching: true,
-    enablePanning: true,
-    enableDoubleTapZooming: true,
-    enableMouseWheelZooming: true,
-    zoomMode: ZoomMode.x,
-  );
+  final _zoomPanBehavior = createChartZoomPanBehavior(enablePanning: true);
+
+  /// 가이드 표시 중에는 팬 대신 점선 이동.
+  final _zoomPanWhileGuide = createChartZoomPanBehavior(enablePanning: false);
+
+  /// 한 번 탭 → 가로·세로 점선 + 날짜/테더 가격, 다시 탭 → 숨김.
+  late final ChartGuideController _chartGuide;
+
+  ZoomPanBehavior get _activeZoomPan =>
+      _chartGuide.visible ? _zoomPanWhileGuide : _zoomPanBehavior;
 
   late DateTimeAxis primaryXAxis;
 
@@ -120,6 +124,11 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
   @override
   void initState() {
     super.initState();
+    _chartGuide = ChartGuideController(
+      onVisibilityChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
     _syncPrimaryXAxisZoomTemplate();
 
     // 초기 체크박스 상태를 위젯 파라미터로부터 세팅
@@ -419,7 +428,7 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
               tooltip: l10n.resetChart,
               onPressed: () {
                 setState(() {
-                  _zoomPanBehavior.reset();
+                  _activeZoomPan.reset();
                 });
               },
             ),
@@ -444,13 +453,14 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
             ),
           ),
         ),
-        // 줌 인/아웃 버튼 (플롯 영역 하단 중앙, X축/레전드 위에 떠 있도록)
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 60,
-          child: Center(child: _buildZoomControls(cs, l10n)),
-        ),
+        // 줌 인/아웃 버튼 (웹·데스크톱만 — 모바일은 핀치 줌)
+        if (showChartZoomButtons)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 60,
+            child: Center(child: _buildZoomControls(cs, l10n)),
+          ),
       ],
     );
   }
@@ -480,7 +490,7 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
             icon: Icon(Icons.remove, color: cs.primary, size: 20),
             tooltip: l10n.zoomOut,
             onPressed: () {
-              _zoomPanBehavior.zoomOut();
+              _activeZoomPan.zoomOut();
             },
           ),
           Container(
@@ -495,7 +505,7 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
             icon: Icon(Icons.add, color: cs.primary, size: 20),
             tooltip: l10n.zoomIn,
             onPressed: () {
-              _zoomPanBehavior.zoomIn();
+              _activeZoomPan.zoomIn();
             },
           ),
         ],
@@ -576,10 +586,38 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
     final axisLabelColor = cs.onSurfaceVariant;
     final axisLineColor = cs.outline.withValues(alpha: 0.55);
 
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
+    final priceFormat = NumberFormat('###,##0.0', localeTag);
+    final guideTimeFormat = DateFormat('yyyy-MM-dd HH:mm', localeTag);
+
+    _chartGuide.bind(
+      usdtLabel: l10n.usdt,
+      usdtPriceAt: (time) {
+        final v = getUsdtValue(time);
+        return v > 0 ? v : null;
+      },
+      formatTime: (time) => guideTimeFormat.format(time.toLocal()),
+      formatPrice: priceFormat.format,
+      backgroundColor: cs.inverseSurface,
+      foregroundColor: cs.onInverseSurface,
+    );
+
     return SfCartesianChart(
       onTooltipRender:
           (TooltipArgs args) => _handleTooltipRender(context, args, l10n),
       onActualRangeChanged: _onActualRangeChanged,
+      onCrosshairPositionChanging:
+          (args) => formatChartCrosshairLabels(
+            args,
+            hourlyGranularity: widget.hourlyGranularity,
+            localeTag: localeTag,
+          ),
+      onChartTouchInteractionDown: _chartGuide.onTouchDown,
+      onChartTouchInteractionMove: _chartGuide.onTouchMove,
+      onChartTouchInteractionUp: _chartGuide.onTouchUp,
+      onZoomStart: _chartGuide.onZoomEvent,
+      onZooming: _chartGuide.onZoomEvent,
+      onZoomEnd: _chartGuide.onZoomEvent,
       enableAxisAnimation: false,
       plotAreaBackgroundColor: chartSurface,
       plotAreaBorderColor: axisLineColor,
@@ -593,7 +631,9 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
       primaryXAxis: _buildPrimaryXAxis(kimchiPlotBands, cs),
       primaryYAxis: _buildPrimaryYAxis(cs),
       axes: _buildAxes(cs),
-      zoomPanBehavior: _zoomPanBehavior,
+      zoomPanBehavior: _activeZoomPan,
+      crosshairBehavior: _chartGuide.crosshair,
+      trackballBehavior: _chartGuide.trackball,
       tooltipBehavior: TooltipBehavior(enable: true, duration: 20000),
       annotations: [
         if (buyPoint != null)
@@ -669,6 +709,10 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
       axisLine: AxisLine(color: axisLineColor, width: 1),
       majorGridLines: MajorGridLines(color: gridColor, width: 1),
       labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
+      interactiveTooltip: chartAxisInteractiveTooltip(
+        color: cs.inverseSurface,
+        textColor: cs.onInverseSurface,
+      ),
     );
   }
 
@@ -687,6 +731,10 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
       axisLine: AxisLine(color: axisLineColor, width: 1),
       majorGridLines: MajorGridLines(color: gridColor, width: 1),
       labelStyle: TextStyle(color: axisLabelColor, fontSize: 11),
+      interactiveTooltip: chartAxisInteractiveTooltip(
+        color: cs.inverseSurface,
+        textColor: cs.onInverseSurface,
+      ),
     );
   }
 
@@ -710,6 +758,7 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
           anchorRangeToVisiblePoints: true,
           minimum: _kimchiYMin,
           maximum: _kimchiYMax,
+          interactiveTooltip: chartAxisInteractiveTooltip(enable: false),
         ),
     ];
   }
@@ -973,7 +1022,7 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
         print('zoomPosition: $zoomPosition');
 
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _zoomPanBehavior.zoomToSingleAxis(
+          _activeZoomPan.zoomToSingleAxis(
             primaryXAxis,
             zoomPosition,
             zoomFactor.clamp(0.01, 1.0), // 최소 5%까지 줌인 허용
