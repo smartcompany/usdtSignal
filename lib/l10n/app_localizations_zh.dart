@@ -373,22 +373,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingImageDesc2 => '低价买入 → 溢价高时卖出 → 实现盈利';
 
   @override
-  String get onboardingTitle3 => '两种策略：AI和泡菜溢价';
+  String get onboardingTitle3 => '泡菜溢价交易时机提醒';
 
   @override
-  String get onboardingBody3 => '选择AI分析的交易策略或泡菜溢价策略接收通知。实时查看图表，比较各策略的历史收益。';
+  String get onboardingBody3 => '基于泡菜溢价策略接收买卖时机通知。实时查看图表，并查看历史收益。';
 
   @override
-  String get onboardingImageDesc3 => 'AI策略提醒 + 泡菜溢价策略提醒';
+  String get onboardingImageDesc3 => '泡菜溢价策略提醒';
 
   @override
   String get onboardingTitle4 => '用过去数据验证的收益';
 
   @override
-  String get onboardingBody4 => '如果从100万韩元开始会怎样？使用实际过去数据模拟各策略的收益，比较哪种方法更有效。';
+  String get onboardingBody4 => '如果从100万韩元开始会怎样？使用实际过去数据模拟泡菜溢价策略的收益。';
 
   @override
-  String get onboardingImageDesc4 => 'AI收益率 vs 泡菜溢价收益率对比';
+  String get onboardingImageDesc4 => '泡菜溢价模拟投资收益';
 
   @override
   String get previous => '上一步';
@@ -424,7 +424,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unFilled => '未成交';
 
   @override
-  String get coinInfoSite => '币种信息网站';
+  String get coinInfoSite => '泰达币·汇率新闻';
 
   @override
   String get adClickInstruction => '点击 X 后查看买卖信号';
@@ -481,6 +481,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tradeTimeline => '交易时间线';
 
   @override
+  String get scrollToTop => '回到顶部';
+
+  @override
   String get performanceMetrics => '绩效指标';
 
   @override
@@ -504,7 +507,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiSimulatedTradeTitle => 'AI 모의 투자';
 
   @override
-  String get kimchiSimulatedTradeTitle => '김프 모의 투자';
+  String get kimchiSimulatedTradeTitle => '泡菜溢价模拟投资';
+
+  @override
+  String get kimchiSimulatedTradeHelpTooltip => '泡菜溢价模拟投资说明';
+
+  @override
+  String kimchiSimulatedTradeHelpBody(String priceBasis) {
+    return '泡菜溢价模拟投资会把您设置的溢价买入/卖出条件套用到历史行情数据上，估算用初始资金交易时的表现。\n\n※ 模拟按$priceBasis进行。盘中高低价以及实时汇率、泰达币价格波动不会纳入，因此结果可能与真实交易不同。';
+  }
+
+  @override
+  String get kimchiSimulatedTradePriceBasisDaily => '日K线收盘价（当日收盘价）';
+
+  @override
+  String get kimchiSimulatedTradePriceBasisHourly => '小时K线收盘价（该小时收盘价）';
 
   @override
   String get shareSimulationButton => '分享';

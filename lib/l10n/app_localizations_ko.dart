@@ -374,24 +374,24 @@ class AppLocalizationsKo extends AppLocalizations {
   String get onboardingImageDesc2 => '저가에 매수 → 프리미엄 높을 때 매도 → 수익 실현';
 
   @override
-  String get onboardingTitle3 => 'AI와 김치 프리미엄, 두 가지 전략';
+  String get onboardingTitle3 => '김프 매매 타이밍 알림';
 
   @override
   String get onboardingBody3 =>
-      'AI가 분석한 매매 전략과 김치 프리미엄 기반 전략 중 선택해 알림을 받을 수 있습니다. 실시간 차트로 현재 상황을 한눈에 확인하고, 각 전략의 과거 수익률도 비교해보세요.';
+      '김치 프리미엄 기반 전략으로 매수·매도 타이밍 알림을 받을 수 있습니다. 실시간 차트로 현재 상황을 한눈에 확인하고, 과거 수익률도 살펴보세요.';
 
   @override
-  String get onboardingImageDesc3 => 'AI 전략 알림 + 김치 프리미엄 전략 알림';
+  String get onboardingImageDesc3 => '김치 프리미엄 전략 알림';
 
   @override
   String get onboardingTitle4 => '과거 데이터로 검증된 수익률';
 
   @override
   String get onboardingBody4 =>
-      '100만원으로 시작했다면 얼마나 벌 수 있었을까? 실제 과거 데이터로 각 전략의 수익률을 시뮬레이션해보고, 어떤 방법이 더 효과적인지 비교해보세요.';
+      '100만원으로 시작했다면 얼마나 벌 수 있었을까? 실제 과거 데이터로 김프 전략의 수익률을 시뮬레이션해보세요.';
 
   @override
-  String get onboardingImageDesc4 => 'AI 수익률 vs 김치 프리미엄 수익률 비교';
+  String get onboardingImageDesc4 => '김프 모의 투자 수익률';
 
   @override
   String get previous => '이전';
@@ -427,7 +427,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get unFilled => '미체결';
 
   @override
-  String get coinInfoSite => '코인 정보 사이트';
+  String get coinInfoSite => '테더·환율 뉴스';
 
   @override
   String get adClickInstruction => 'X 클릭 후 매수/매도 시그널 확인';
@@ -484,6 +484,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get tradeTimeline => '매매 타임라인';
 
   @override
+  String get scrollToTop => '맨 위로';
+
+  @override
   String get performanceMetrics => '성과 지표';
 
   @override
@@ -508,6 +511,20 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get kimchiSimulatedTradeTitle => '김프 모의 투자';
+
+  @override
+  String get kimchiSimulatedTradeHelpTooltip => '김프 모의 투자 설명';
+
+  @override
+  String kimchiSimulatedTradeHelpBody(String priceBasis) {
+    return '김프 모의 투자는 설정한 김치 프리미엄 매수·매도 조건을 과거 차트 데이터에 적용해, 초기 자본으로 매매했을 때의 성과를 추정하는 기능입니다.\n\n※ 시뮬레이션은 $priceBasis를 기준으로 진행됩니다. 장중 고가·저가나 실시간 환율·테더 가격의 변동은 반영되지 않으므로, 실제 매매 결과와 다를 수 있습니다.';
+  }
+
+  @override
+  String get kimchiSimulatedTradePriceBasisDaily => '일 봉의 종가(해당일의 마감 가격)';
+
+  @override
+  String get kimchiSimulatedTradePriceBasisHourly => '시간 봉의 종가(해당 시간의 마감 가격)';
 
   @override
   String get shareSimulationButton => '공유하기';

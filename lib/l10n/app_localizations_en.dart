@@ -377,26 +377,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Buy Low → Sell When Premium is High → Profit';
 
   @override
-  String get onboardingTitle3 => 'Two Strategies: AI and K-Premium';
+  String get onboardingTitle3 => 'K-Premium Trade Timing Alerts';
 
   @override
   String get onboardingBody3 =>
-      'Choose between AI-analyzed trading strategies or K-Premium-based strategies for notifications. View real-time charts at a glance and compare each strategy\'s historical returns.';
+      'Get buy and sell timing alerts based on the K-Premium strategy. View real-time charts at a glance and review historical returns.';
 
   @override
-  String get onboardingImageDesc3 =>
-      'AI Strategy Alerts + K-Premium Strategy Alerts';
+  String get onboardingImageDesc3 => 'K-Premium Strategy Alerts';
 
   @override
   String get onboardingTitle4 => 'Verified Returns with Past Data';
 
   @override
   String get onboardingBody4 =>
-      'What if you started with ₩1,000,000? Simulate returns for each strategy using actual past data and compare which method works better.';
+      'What if you started with ₩1,000,000? Simulate K-Premium strategy returns using actual past data.';
 
   @override
-  String get onboardingImageDesc4 =>
-      'AI Returns vs K-Premium Returns Comparison';
+  String get onboardingImageDesc4 => 'K-Premium Simulated Returns';
 
   @override
   String get previous => 'Previous';
@@ -435,7 +433,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unFilled => 'Unfilled';
 
   @override
-  String get coinInfoSite => 'Coin Info Site';
+  String get coinInfoSite => 'USDT & FX News';
 
   @override
   String get adClickInstruction => 'Click X to check buy/sell signals';
@@ -494,6 +492,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tradeTimeline => 'Trade Timeline';
 
   @override
+  String get scrollToTop => 'Back to top';
+
+  @override
   String get performanceMetrics => 'Performance Metrics';
 
   @override
@@ -519,6 +520,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kimchiSimulatedTradeTitle => 'K-Premium Simulated Trade';
+
+  @override
+  String get kimchiSimulatedTradeHelpTooltip => 'About K-Premium simulation';
+
+  @override
+  String kimchiSimulatedTradeHelpBody(String priceBasis) {
+    return 'K-Premium simulated trade applies your kimchi-premium buy/sell rules to historical chart data to estimate how an initial stake would have performed.\n\n※ The simulation uses $priceBasis. Intraday highs/lows and live USD/KRW or USDT moves are not modeled, so results can differ from real trading.';
+  }
+
+  @override
+  String get kimchiSimulatedTradePriceBasisDaily =>
+      'each daily candle’s close (that day’s closing price)';
+
+  @override
+  String get kimchiSimulatedTradePriceBasisHourly =>
+      'each hourly candle’s close (that hour’s closing price)';
 
   @override
   String get shareSimulationButton => 'Share';

@@ -5,42 +5,42 @@
     
     
       
-      <testcase classname="fastlane.lanes" name="0: app_store_connect_api_key" time="0.002565">
+      <testcase classname="fastlane.lanes" name="0: app_store_connect_api_key" time="0.003535">
         
       </testcase>
     
       
-      <testcase classname="fastlane.lanes" name="1: default_platform" time="8.8e-05">
+      <testcase classname="fastlane.lanes" name="1: default_platform" time="8.7e-05">
         
       </testcase>
     
       
-      <testcase classname="fastlane.lanes" name="2: cocoapods" time="12.871319">
+      <testcase classname="fastlane.lanes" name="2: cocoapods" time="12.778044">
         
       </testcase>
     
       
-      <testcase classname="fastlane.lanes" name="3: increment_build_number" time="0.212881">
+      <testcase classname="fastlane.lanes" name="3: increment_build_number" time="0.349595">
         
       </testcase>
     
       
-      <testcase classname="fastlane.lanes" name="4: clean_build_artifacts" time="0.000206">
+      <testcase classname="fastlane.lanes" name="4: clean_build_artifacts" time="0.000237">
         
       </testcase>
     
       
-      <testcase classname="fastlane.lanes" name="5: build_app" time="264.827378">
+      <testcase classname="fastlane.lanes" name="5: build_app" time="257.968607">
         
       </testcase>
     
       
-      <testcase classname="fastlane.lanes" name="6: upload_symbols_to_crashlytics" time="123.029775">
+      <testcase classname="fastlane.lanes" name="6: upload_symbols_to_crashlytics" time="102.268466">
         
       </testcase>
     
       
-      <testcase classname="fastlane.lanes" name="7: upload_to_app_store" time="115.08946">
+      <testcase classname="fastlane.lanes" name="7: upload_to_app_store" time="125.864789">
         
       </testcase>
     

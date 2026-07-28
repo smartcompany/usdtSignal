@@ -31,8 +31,8 @@ import 'package:app_tracking_transparency/app_tracking_transparency.dart'; // AT
 import 'package:permission_handler/permission_handler.dart';
 import 'anonymous_chat_page.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:url_launcher/url_launcher.dart'; // url_launcher 패키지 import
 import 'news_splash_view.dart';
+import 'in_app_browser_page.dart';
 import 'dialogs/purchase_confirmation_dialog.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'theme/app_theme.dart';
@@ -3317,11 +3317,11 @@ class _MyHomePageState extends State<MyHomePage>
               ),
             ),
             const SizedBox(height: 8),
-            // 코인 정보 사이트 링크 추가
+            // 테더·환율 뉴스 (인앱 WebView)
             SizedBox(
               width: double.infinity,
               child: TextButton.icon(
-                icon: Icon(Icons.link, color: cs.secondary),
+                icon: Icon(Icons.newspaper_outlined, color: cs.secondary),
                 label: Text(
                   l10n(context).coinInfoSite,
                   style: TextStyle(
@@ -3334,12 +3334,7 @@ class _MyHomePageState extends State<MyHomePage>
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   foregroundColor: cs.secondary,
                 ),
-                onPressed: () async {
-                  final url = Uri.parse('http://coinpang.org');
-                  if (await canLaunchUrl(url)) {
-                    await launchUrl(url, mode: LaunchMode.externalApplication);
-                  }
-                },
+                onPressed: () => InAppBrowserPage.present(context),
               ),
             ),
           ],

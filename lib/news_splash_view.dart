@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'in_app_browser_page.dart';
+import 'utils.dart';
 import 'api_service.dart';
 
 /// 뉴스 스플래시 뷰 위젯
@@ -62,8 +63,8 @@ class NewsSplashView extends StatelessWidget {
                         // 내용
                         _buildContent(),
                         const SizedBox(height: 24),
-                        // 코인 정보 더 보기 링크
-                        _buildMoreInfoLink(),
+                        // 테더·환율 뉴스 더 보기
+                        _buildMoreInfoLink(context),
                       ],
                     ),
                   ),
@@ -192,14 +193,9 @@ class NewsSplashView extends StatelessWidget {
     );
   }
 
-  Widget _buildMoreInfoLink() {
+  Widget _buildMoreInfoLink(BuildContext context) {
     return GestureDetector(
-      onTap: () async {
-        final uri = Uri.parse('https://coinpang.org');
-        if (await canLaunchUrl(uri)) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
-      },
+      onTap: () => InAppBrowserPage.present(context),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
         decoration: BoxDecoration(
@@ -211,7 +207,7 @@ class NewsSplashView extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              '코인 정보 더 보기',
+              l10n(context).coinInfoSite,
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 16,

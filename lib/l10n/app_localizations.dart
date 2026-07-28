@@ -781,19 +781,19 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingTitle3.
   ///
   /// In ko, this message translates to:
-  /// **'AI와 김치 프리미엄, 두 가지 전략'**
+  /// **'김프 매매 타이밍 알림'**
   String get onboardingTitle3;
 
   /// No description provided for @onboardingBody3.
   ///
   /// In ko, this message translates to:
-  /// **'AI가 분석한 매매 전략과 김치 프리미엄 기반 전략 중 선택해 알림을 받을 수 있습니다. 실시간 차트로 현재 상황을 한눈에 확인하고, 각 전략의 과거 수익률도 비교해보세요.'**
+  /// **'김치 프리미엄 기반 전략으로 매수·매도 타이밍 알림을 받을 수 있습니다. 실시간 차트로 현재 상황을 한눈에 확인하고, 과거 수익률도 살펴보세요.'**
   String get onboardingBody3;
 
   /// No description provided for @onboardingImageDesc3.
   ///
   /// In ko, this message translates to:
-  /// **'AI 전략 알림 + 김치 프리미엄 전략 알림'**
+  /// **'김치 프리미엄 전략 알림'**
   String get onboardingImageDesc3;
 
   /// No description provided for @onboardingTitle4.
@@ -805,13 +805,13 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingBody4.
   ///
   /// In ko, this message translates to:
-  /// **'100만원으로 시작했다면 얼마나 벌 수 있었을까? 실제 과거 데이터로 각 전략의 수익률을 시뮬레이션해보고, 어떤 방법이 더 효과적인지 비교해보세요.'**
+  /// **'100만원으로 시작했다면 얼마나 벌 수 있었을까? 실제 과거 데이터로 김프 전략의 수익률을 시뮬레이션해보세요.'**
   String get onboardingBody4;
 
   /// No description provided for @onboardingImageDesc4.
   ///
   /// In ko, this message translates to:
-  /// **'AI 수익률 vs 김치 프리미엄 수익률 비교'**
+  /// **'김프 모의 투자 수익률'**
   String get onboardingImageDesc4;
 
   /// No description provided for @previous.
@@ -883,7 +883,7 @@ abstract class AppLocalizations {
   /// No description provided for @coinInfoSite.
   ///
   /// In ko, this message translates to:
-  /// **'코인 정보 사이트'**
+  /// **'테더·환율 뉴스'**
   String get coinInfoSite;
 
   /// No description provided for @adClickInstruction.
@@ -994,6 +994,12 @@ abstract class AppLocalizations {
   /// **'매매 타임라인'**
   String get tradeTimeline;
 
+  /// No description provided for @scrollToTop.
+  ///
+  /// In ko, this message translates to:
+  /// **'맨 위로'**
+  String get scrollToTop;
+
   /// No description provided for @performanceMetrics.
   ///
   /// In ko, this message translates to:
@@ -1041,6 +1047,30 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'김프 모의 투자'**
   String get kimchiSimulatedTradeTitle;
+
+  /// No description provided for @kimchiSimulatedTradeHelpTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'김프 모의 투자 설명'**
+  String get kimchiSimulatedTradeHelpTooltip;
+
+  /// No description provided for @kimchiSimulatedTradeHelpBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'김프 모의 투자는 설정한 김치 프리미엄 매수·매도 조건을 과거 차트 데이터에 적용해, 초기 자본으로 매매했을 때의 성과를 추정하는 기능입니다.\n\n※ 시뮬레이션은 {priceBasis}를 기준으로 진행됩니다. 장중 고가·저가나 실시간 환율·테더 가격의 변동은 반영되지 않으므로, 실제 매매 결과와 다를 수 있습니다.'**
+  String kimchiSimulatedTradeHelpBody(String priceBasis);
+
+  /// No description provided for @kimchiSimulatedTradePriceBasisDaily.
+  ///
+  /// In ko, this message translates to:
+  /// **'일 봉의 종가(해당일의 마감 가격)'**
+  String get kimchiSimulatedTradePriceBasisDaily;
+
+  /// No description provided for @kimchiSimulatedTradePriceBasisHourly.
+  ///
+  /// In ko, this message translates to:
+  /// **'시간 봉의 종가(해당 시간의 마감 가격)'**
+  String get kimchiSimulatedTradePriceBasisHourly;
 
   /// No description provided for @shareSimulationButton.
   ///

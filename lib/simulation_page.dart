@@ -740,6 +740,11 @@ class _SimulationPageState extends State<SimulationPage>
   /// 일별 장부 평가금 기준 최대 낙폭(%). `simulateResults` / `gimchiSimulateResults`와 동일 정의.
   double _maxDrawdownPercent = 0;
 
+  final ScrollController _scrollController = ScrollController();
+  bool _showScrollToTop = false;
+
+  static const double _scrollToTopThreshold = 320;
+
   String _simDateLabel(DateTime? d, {String empty = "-"}) {
     if (d == null) {
       return empty;
@@ -750,13 +755,31 @@ class _SimulationPageState extends State<SimulationPage>
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     runSimulation();
+  }
 
-    // 애니메이션 컨트롤러 및 애니메이션 초기화
+  void _onScroll() {
+    final show = _scrollController.hasClients &&
+        _scrollController.offset > _scrollToTopThreshold;
+    if (show != _showScrollToTop) {
+      setState(() => _showScrollToTop = show);
+    }
+  }
+
+  void _scrollToTop() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -1081,9 +1104,7 @@ class _SimulationPageState extends State<SimulationPage>
           ),
         ),
         child: SafeArea(
-          child: Stack(
-            children: [
-              // 메인 콘텐츠
+          child:
               loading
                   ? Center(child: CircularProgressIndicator(color: cs.primary))
                   : error != null
@@ -1094,191 +1115,168 @@ class _SimulationPageState extends State<SimulationPage>
                       textAlign: TextAlign.center,
                     ),
                   )
-                  : SingleChildScrollView(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildHeaderCard(context),
-                        const SizedBox(height: 24),
-                        Text(
-                          l10n(context).tradeTimeline,
-                          style: _TitleStyles.sectionTitle(context),
+                  : Stack(
+                    children: [
+                      SingleChildScrollView(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildHeaderCard(context),
+                            const SizedBox(height: 24),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    l10n(context).tradeTimeline,
+                                    style: _TitleStyles.sectionTitle(context),
+                                  ),
+                                ),
+                                if (widget.chartOnlyPageModel != null)
+                                  OutlinedButton.icon(
+                                    icon: Icon(
+                                      Icons.show_chart,
+                                      color: cs.primary,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      l10n(context).seeWithChart,
+                                      style: _ButtonStyles.smallButton.copyWith(
+                                        color: cs.primary,
+                                      ),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      side: BorderSide(
+                                        color: cs.primary.withValues(
+                                          alpha: 0.85,
+                                        ),
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      minimumSize: const Size(0, 32),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed:
+                                        loading ? null : _openChartOnlyPage,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            if (results.isEmpty)
+                              Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24.0),
+                                  child: Text(
+                                    l10n(context).noStrategyData,
+                                    style: TextStyle(
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              )
+                            else
+                              ...results.expand((r) {
+                                List<Widget> widgets = [
+                                  _buildBuyCard(context, r),
+                                ];
+                                if (r.sellDate != null) {
+                                  widgets.add(const SizedBox(height: 12));
+                                  widgets.add(_buildSellCard(context, r));
+                                }
+                                // 매도가 있든 없든 평가금액 표시
+                                widgets.add(const SizedBox(height: 12));
+                                widgets.add(_buildResultCard(context, r));
+                                widgets.add(const SizedBox(height: 12));
+                                return widgets;
+                              }),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        if (results.isEmpty)
-                          Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24.0),
-                              child: Text(
-                                l10n(context).noStrategyData,
-                                style: TextStyle(color: cs.onSurfaceVariant),
-                                textAlign: TextAlign.center,
+                      ),
+                      Positioned(
+                        right: 16,
+                        bottom: 16,
+                        child: IgnorePointer(
+                          ignoring: !_showScrollToTop,
+                          child: AnimatedOpacity(
+                            opacity: _showScrollToTop ? 1 : 0,
+                            duration: const Duration(milliseconds: 200),
+                            child: AnimatedScale(
+                              scale: _showScrollToTop ? 1 : 0.85,
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOutCubic,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (widget.chartOnlyPageModel != null) ...[
+                                    FloatingActionButton.extended(
+                                      heroTag: 'simulation_see_chart',
+                                      tooltip: l10n(context).seeWithChart,
+                                      elevation: 2,
+                                      highlightElevation: 4,
+                                      backgroundColor: cs.primaryContainer
+                                          .withValues(alpha: 0.72),
+                                      foregroundColor: cs.onPrimaryContainer,
+                                      onPressed: _openChartOnlyPage,
+                                      icon: const Icon(
+                                        Icons.show_chart,
+                                        size: 20,
+                                      ),
+                                      label: Text(
+                                        l10n(context).seeWithChart,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                  ],
+                                  FloatingActionButton.small(
+                                    heroTag: 'simulation_scroll_to_top',
+                                    tooltip: l10n(context).scrollToTop,
+                                    elevation: 2,
+                                    highlightElevation: 4,
+                                    backgroundColor: cs.primaryContainer
+                                        .withValues(alpha: 0.72),
+                                    foregroundColor: cs.onPrimaryContainer,
+                                    onPressed: _scrollToTop,
+                                    child: const Icon(
+                                      Icons.keyboard_arrow_up,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          )
-                        else
-                          ...results.expand((r) {
-                            List<Widget> widgets = [_buildBuyCard(context, r)];
-                            if (r.sellDate != null) {
-                              widgets.add(const SizedBox(height: 12));
-                              widgets.add(_buildSellCard(context, r));
-                            }
-                            // 매도가 있든 없든 평가금액 표시
-                            widgets.add(const SizedBox(height: 12));
-                            widgets.add(_buildResultCard(context, r));
-                            widgets.add(const SizedBox(height: 12));
-                            return widgets;
-                          }),
-                        // 버텀 시트 공간 확보 (화면 높이의 40% + 여유 공간)
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.35,
+                          ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-              // 버텀 시트 (오버레이)
-              Positioned.fill(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: _buildBottomSheet(context),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
   }
 
-  Widget _buildBottomSheet(BuildContext context) {
-    if (loading || results.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return DraggableScrollableSheet(
-      initialChildSize: 0.4, // 초기 크기 (모든 컨텐츠가 보이도록)
-      minChildSize: 0.12, // 최소 크기
-      maxChildSize: 0.4, // 최대 크기 (초기 크기와 동일)
-      builder: (context, scrollController) {
-        final cs = Theme.of(context).colorScheme;
-        return ClipRRect(
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(20),
-            topRight: Radius.circular(20),
-          ),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: _SimUi.glassCardFill(cs),
-                ),
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(20),
-                  topRight: Radius.circular(20),
-                ),
-                border: Border(
-                  top: BorderSide(color: _SimUi.glassBorder(cs), width: 1.5),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: cs.primary.withValues(alpha: 0.18),
-                    blurRadius: 20,
-                    offset: const Offset(0, -4),
-                  ),
-                ],
-              ),
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  // 스크롤이 끝에 도달했을 때 시트가 확장되지 않도록 함
-                  if (notification is ScrollEndNotification) {
-                    if (scrollController.position.pixels == 0) {
-                      // 스크롤이 맨 위에 있을 때만 드래그 가능
-                    }
-                  }
-                  return false;
-                },
-                child: ListView(
-                  controller: scrollController,
-                  physics: const ClampingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  children: [
-                    // 드래그 핸들
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(
-                          color: cs.outlineVariant.withValues(alpha: 0.65),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    // 성과 지표 & 차트로 보기 버튼
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          l10n(context).performanceMetrics,
-                          style: _TitleStyles.sectionTitle(context),
-                        ),
-                        OutlinedButton.icon(
-                          icon: Icon(
-                            Icons.show_chart,
-                            color: cs.primary,
-                            size: 16,
-                          ),
-                          label: Text(
-                            l10n(context).seeWithChart,
-                            style: _ButtonStyles.smallButton.copyWith(
-                              color: cs.primary,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(
-                              color: cs.primary.withValues(alpha: 0.85),
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            minimumSize: const Size(0, 32),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder:
-                                    (_) => ChartOnlyPage.fromModel(
-                                      widget.chartOnlyPageModel!,
-                                      initialShowGimchiTrading: true,
-                                      hourlyGranularity:
-                                          widget.hourlyGranularity,
-                                    ),
-                                fullscreenDialog: true,
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    _buildPerformanceMetrics(context),
-                    // 하단 SafeArea 고려
-                    SizedBox(height: MediaQuery.of(context).padding.bottom),
-                  ],
-                ),
-              ),
+  void _openChartOnlyPage() {
+    final model = widget.chartOnlyPageModel;
+    if (model == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder:
+            (_) => ChartOnlyPage.fromModel(
+              model,
+              initialShowGimchiTrading: true,
+              hourlyGranularity: widget.hourlyGranularity,
             ),
-          ),
-        );
-      },
+        fullscreenDialog: true,
+      ),
     );
   }
 
@@ -1472,32 +1470,46 @@ class _SimulationPageState extends State<SimulationPage>
                         children: [
                           Row(
                             children: [
-                              Expanded(
+                              Flexible(
                                 child: Text(
                                   l10n(context).kimchiSimulatedTradeTitle,
                                   style: _TitleStyles.headerCardTitle(context),
                                 ),
                               ),
+                              IconButton(
+                                tooltip:
+                                    l10n(
+                                      context,
+                                    ).kimchiSimulatedTradeHelpTooltip,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                                icon: Icon(
+                                  Icons.help_outline,
+                                  size: 20,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                onPressed:
+                                    () => _showKimchiSimulatedTradeHelpDialog(
+                                      context,
+                                    ),
+                              ),
                               Builder(
                                 builder: (btnContext) {
-                                  return OutlinedButton(
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: cs.primary,
-                                      side: BorderSide(
-                                        color: cs.primary.withValues(
-                                          alpha: 0.85,
-                                        ),
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 6,
-                                      ),
-                                      minimumSize: Size.zero,
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
+                                  return IconButton(
+                                    tooltip:
+                                        l10n(context).shareSimulationButton,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 32,
+                                      minHeight: 32,
+                                    ),
+                                    icon: Icon(
+                                      Icons.ios_share,
+                                      size: 20,
+                                      color: cs.primary,
                                     ),
                                     onPressed:
                                         loading
@@ -1505,14 +1517,6 @@ class _SimulationPageState extends State<SimulationPage>
                                             : () => _shareSimulationResults(
                                               btnContext,
                                             ),
-                                    child: Text(
-                                      l10n(context).shareSimulationButton,
-                                      style: _ButtonStyles.smallButton.copyWith(
-                                        color: cs.primary,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
                                   );
                                 },
                               ),
@@ -1706,6 +1710,78 @@ class _SimulationPageState extends State<SimulationPage>
                   ],
                 ),
                 const SizedBox(height: 12),
+                // Estimated annual yield
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      l10n(context).extimatedYearGain,
+                      style: _BodyStyles.greyLabelText(context),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Builder(
+                          builder: (context) {
+                            if (results.isEmpty) {
+                              return Text(
+                                "-",
+                                style: _CardStyles.headerCardValue(context),
+                              );
+                            }
+                            final compound =
+                                SimulationCondition
+                                    .instance
+                                    .simulationCompoundInterest;
+                            final annualYield =
+                                SimulationModel.calculateAnnualYield(
+                                  results,
+                                  initialKRW: _initialCapitalKrw,
+                                  useCompoundInterest: compound,
+                                );
+                            if (annualYield.isNaN ||
+                                annualYield.isInfinite ||
+                                annualYield == 0.0) {
+                              return Text(
+                                "0.00%",
+                                style: _CardStyles.headerCardValue(context),
+                              );
+                            }
+                            return Text(
+                              "${annualYield.toStringAsFixed(2)}%",
+                              style: _CardStyles.headerCardValue(
+                                context,
+                              ).copyWith(
+                                color:
+                                    annualYield >= 0
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFFF87171),
+                              ),
+                            );
+                          },
+                        ),
+                        IconButton(
+                          tooltip: l10n(context).extimatedYearGain,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          icon: Icon(
+                            Icons.help_outline,
+                            size: 20,
+                            color: cs.onSurfaceVariant,
+                          ),
+                          onPressed:
+                              loading
+                                  ? null
+                                  : () => _showAnnualYieldInfoDialog(context),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 // Stacked Final KRW (누적 최종 원화)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1823,63 +1899,6 @@ class _SimulationPageState extends State<SimulationPage>
     );
   }
 
-  Widget _buildStrategyButton(
-    BuildContext context,
-    DateTime? date,
-    Color color, {
-    double? usdKrwHint,
-  }) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                color.withValues(alpha: 0.22),
-                color.withValues(alpha: 0.12),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: color.withValues(alpha: 0.55),
-              width: 1.5,
-            ),
-          ),
-          child: OutlinedButton(
-            onPressed: () async {
-              if (date != null) {
-                await _showStrategyDialog(
-                  context,
-                  date,
-                  usdKrwHint: usdKrwHint,
-                );
-              }
-            },
-            style: OutlinedButton.styleFrom(
-              foregroundColor: color,
-              side: BorderSide.none,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(
-              l10n(context).seeStrategy,
-              style: _ButtonStyles.smallButton.copyWith(fontSize: 11),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildBuyCard(BuildContext context, SimulationResult r) {
     final gradient = [
       const Color(0xFF7F1D1D).withValues(alpha: 0.92),
@@ -1959,24 +1978,14 @@ class _SimulationPageState extends State<SimulationPage>
                   ],
                 ),
                 const Spacer(),
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Text(
-                    "₩${krwFormat.format(r.buyPrice)}",
-                    style: _CardStyles.cardPrice(
-                      context,
-                    ).copyWith(color: Colors.white, fontSize: 15),
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    overflow: TextOverflow.visible,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                _buildStrategyButton(
-                  context,
-                  r.buyDate,
-                  Colors.white,
-                  usdKrwHint: r.usdExchangeRateAtBuy,
+                Text(
+                  "₩${krwFormat.format(r.buyPrice)}",
+                  style: _CardStyles.cardPrice(
+                    context,
+                  ).copyWith(color: Colors.white, fontSize: 15),
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.visible,
                 ),
               ],
             ),
@@ -2065,26 +2074,16 @@ class _SimulationPageState extends State<SimulationPage>
                   ],
                 ),
                 const Spacer(),
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Text(
-                    r.sellPrice != null
-                        ? "₩${krwFormat.format(r.sellPrice!)}"
-                        : "-",
-                    style: _CardStyles.cardPrice(
-                      context,
-                    ).copyWith(color: Colors.white, fontSize: 15),
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    overflow: TextOverflow.visible,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                _buildStrategyButton(
-                  context,
-                  r.sellDate,
-                  Colors.white,
-                  usdKrwHint: r.usdExchangeRateAtSell,
+                Text(
+                  r.sellPrice != null
+                      ? "₩${krwFormat.format(r.sellPrice!)}"
+                      : "-",
+                  style: _CardStyles.cardPrice(
+                    context,
+                  ).copyWith(color: Colors.white, fontSize: 15),
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.visible,
                 ),
               ],
             ),
@@ -2285,127 +2284,37 @@ class _SimulationPageState extends State<SimulationPage>
     return _initialCapitalKrw;
   }
 
-  Widget _buildPerformanceMetrics(BuildContext context) {
-    final compound = SimulationCondition.instance.simulationCompoundInterest;
-    final double totalGainPct =
-        results.isNotEmpty
-            ? SimulationModel.totalReturnPercent(
-              results,
-              _initialCapitalKrw,
-              useCompoundInterest: compound,
-            )
-            : 0;
-
-    String annualYieldText = "0.00%";
-    if (results.isNotEmpty) {
-      final annualYield = SimulationModel.calculateAnnualYield(
-        results,
-        initialKRW: _initialCapitalKrw,
-        useCompoundInterest: compound,
-      );
-      if (!annualYield.isNaN && !annualYield.isInfinite && annualYield != 0.0) {
-        annualYieldText = "${annualYield.toStringAsFixed(2)}%";
-      }
-    }
-
+  void _showKimchiSimulatedTradeHelpDialog(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final totalGainColor =
-        totalGainPct >= 0 ? const Color(0xFF4ADE80) : const Color(0xFFF87171);
-    final annualYieldVal =
-        double.tryParse(annualYieldText.replaceAll('%', '')) ?? 0;
-    final annualColor =
-        annualYieldText == "0.00%"
-            ? cs.primary
-            : (annualYieldVal >= 0
-                ? const Color(0xFF4ADE80)
-                : const Color(0xFFF87171));
-
-    return Row(
-      children: [
-        Expanded(
-          child: _buildMetricCard(
-            context,
-            l10n(context).totalGain,
-            "${totalGainPct.toStringAsFixed(2)}%",
-            totalGainColor,
+    final loc = l10n(context);
+    final priceBasis =
+        widget.hourlyGranularity
+            ? loc.kimchiSimulatedTradePriceBasisHourly
+            : loc.kimchiSimulatedTradePriceBasisDaily;
+    LiquidGlassDialog.show(
+      context: context,
+      title: Row(
+        children: [
+          Icon(Icons.help_outline, color: cs.primary, size: 24),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              loc.kimchiSimulatedTradeTitle,
+              style: _TitleStyles.dialogTitle(context),
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildMetricCard(
-            context,
-            l10n(context).extimatedYearGain,
-            annualYieldText,
-            annualColor,
-            showInfoIcon: true,
-            onInfoTap: () => _showAnnualYieldInfoDialog(context),
-          ),
+        ],
+      ),
+      content: Text(
+        loc.kimchiSimulatedTradeHelpBody(priceBasis),
+        style: _DialogStyles.bodyText(context),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(loc.confirm, style: TextStyle(color: cs.primary)),
         ),
       ],
-    );
-  }
-
-  Widget _buildMetricCard(
-    BuildContext context,
-    String label,
-    String value,
-    Color valueColor, {
-    bool showInfoIcon = false,
-    VoidCallback? onInfoTap,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: _SimUi.glassCardFillLight(cs),
-            ),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _SimUi.glassBorder(cs), width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 15,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(label, style: _CardStyles.metricLabel(context)),
-                  if (showInfoIcon) ...[
-                    const SizedBox(width: 4),
-                    GestureDetector(
-                      onTap: onInfoTap,
-                      child: Icon(
-                        Icons.info_outline,
-                        size: 16,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                value,
-                style: _CardStyles.metricValue(
-                  context,
-                ).copyWith(color: valueColor),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
