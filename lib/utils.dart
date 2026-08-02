@@ -32,6 +32,43 @@ double gimchiPremium(double usdtPrice, double exchangerate) {
   return ((usdtPrice - exchangerate) / exchangerate * 100);
 }
 
+/// 환율 SMA(단순이동평균). [lookback]봉 미만 구간은 생략.
+List<ChartData> computeFxSmaSeries(List<ChartData> rates, int lookback) {
+  if (lookback < 2 || rates.isEmpty) return const [];
+  final out = <ChartData>[];
+  var sum = 0.0;
+  for (var i = 0; i < rates.length; i++) {
+    sum += rates[i].value;
+    if (i >= lookback) {
+      sum -= rates[i - lookback].value;
+    }
+    if (i >= lookback - 1) {
+      out.add(ChartData(rates[i].time, sum / lookback));
+    }
+  }
+  return out;
+}
+
+/// 차트/시뮬 봉 간격이 시간봉에 가까우면 true.
+bool fxSeriesLooksHourly(List<ChartData> rates) {
+  if (rates.length < 3) return false;
+  final n = rates.length < 24 ? rates.length : 24;
+  final gapsMin = <int>[];
+  for (var i = 1; i < n; i++) {
+    final m = rates[i].time.difference(rates[i - 1].time).inMinutes.abs();
+    if (m > 0) gapsMin.add(m);
+  }
+  if (gapsMin.isEmpty) return false;
+  gapsMin.sort();
+  return gapsMin[gapsMin.length ~/ 2] <= 90;
+}
+
+/// N일 이평 → 실제 봉 개수. 시간봉이면 N×24, 일봉이면 N.
+int fxMaBarsForDays(int days, {required bool hourly}) {
+  final d = days < 1 ? 1 : days;
+  return hourly ? d * 24 : d;
+}
+
 // iOS 시뮬레이터 여부 확인 함수
 Future<bool> isIOSSimulator() async {
   if (!Platform.isIOS) return false;
@@ -102,6 +139,19 @@ class SimulationCondition {
   double _kimchiFxSellMin = defaultKimchiFxSellMin;
   double get kimchiFxSellMin => _kimchiFxSellMin;
 
+  /// 환율 하락 추세(현재 < N일 SMA)일 때 김프 매수 차단 + 보유 시 이평 이탈 손절.
+  /// 기존 사용자 호환을 위해 기본 OFF (명시적으로 켠 경우만 적용).
+  static const bool defaultKimchiFxTrendFilterEnabled = false;
+  bool _kimchiFxTrendFilterEnabled = defaultKimchiFxTrendFilterEnabled;
+  bool get kimchiFxTrendFilterEnabled => _kimchiFxTrendFilterEnabled;
+
+  /// 추세 판정용 이평 **일수** (일봉=N일, 시간봉=N×24봉). 기본 50일.
+  static const int defaultKimchiFxTrendLookback = 50;
+  static const int minKimchiFxTrendLookback = 2;
+  static const int maxKimchiFxTrendLookback = 200;
+  int _kimchiFxTrendLookback = defaultKimchiFxTrendLookback;
+  int get kimchiFxTrendLookback => _kimchiFxTrendLookback;
+
   double _simulationInitialKrw = 1000000;
   double get simulationInitialKrw => _simulationInitialKrw;
 
@@ -143,6 +193,8 @@ class SimulationCondition {
         defaultKimchiFxBuyMax;
     _kimchiFxSellMin =
         prefs.getDouble('kimchiFxSellMin') ?? defaultKimchiFxSellMin;
+    _kimchiFxTrendFilterEnabled = _readKimchiFxTrendFilterEnabledSync(prefs);
+    _kimchiFxTrendLookback = _readKimchiFxTrendLookbackSync(prefs);
     _simulationInitialKrw = _readSimulationInitialKrwSync(prefs);
     _simulationCompoundInterest = _readSimulationCompoundInterestSync(prefs);
     _kimchiFxDeltaCorrectionEnabled = _readKimchiFxDeltaCorrectionSync(prefs);
@@ -172,6 +224,11 @@ class SimulationCondition {
     await prefs.setBool('kimchiFxDeltaCorrection', true);
     await prefs.setDouble('kimchiFxBuyMax', defaultKimchiFxBuyMax);
     await prefs.setDouble('kimchiFxSellMin', defaultKimchiFxSellMin);
+    await prefs.setBool(
+      'kimchiFxTrendFilterEnabled',
+      defaultKimchiFxTrendFilterEnabled,
+    );
+    await prefs.setInt('kimchiFxTrendLookback', defaultKimchiFxTrendLookback);
     await prefs.setBool('kimchiStrategyDefaultsInstalled', true);
 
     try {
@@ -181,6 +238,8 @@ class SimulationCondition {
         UserDataKey.kimchiFxDeltaCorrection: true,
         UserDataKey.gimchiFxBuyMax: defaultKimchiFxBuyMax,
         UserDataKey.gimchiFxSellMin: defaultKimchiFxSellMin,
+        UserDataKey.kimchiFxTrendFilterEnabled: defaultKimchiFxTrendFilterEnabled,
+        UserDataKey.kimchiFxTrendLookback: defaultKimchiFxTrendLookback,
       });
     } catch (_) {}
   }
@@ -215,6 +274,46 @@ class SimulationCondition {
       } catch (_) {}
     }
     return true;
+  }
+
+  static bool _readKimchiFxTrendFilterEnabledSync(SharedPreferences prefs) {
+    if (prefs.containsKey('kimchiFxTrendFilterEnabled')) {
+      return prefs.getBool('kimchiFxTrendFilterEnabled') ??
+          defaultKimchiFxTrendFilterEnabled;
+    }
+    final raw = prefs.getString('userData');
+    if (raw != null) {
+      try {
+        final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        final v = map['kimchiFxTrendFilterEnabled'];
+        if (v is bool) return v;
+        if (v is int) return v != 0;
+      } catch (_) {}
+    }
+    return defaultKimchiFxTrendFilterEnabled;
+  }
+
+  static int _readKimchiFxTrendLookbackSync(SharedPreferences prefs) {
+    final direct = prefs.getInt('kimchiFxTrendLookback');
+    if (direct != null) {
+      return direct.clamp(minKimchiFxTrendLookback, maxKimchiFxTrendLookback);
+    }
+    final raw = prefs.getString('userData');
+    if (raw != null) {
+      try {
+        final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        final v = map['kimchiFxTrendLookback'];
+        if (v is int) {
+          return v.clamp(minKimchiFxTrendLookback, maxKimchiFxTrendLookback);
+        }
+        if (v is num) {
+          return v
+              .toInt()
+              .clamp(minKimchiFxTrendLookback, maxKimchiFxTrendLookback);
+        }
+      } catch (_) {}
+    }
+    return defaultKimchiFxTrendLookback;
   }
 
   static bool _readSimulationCompoundInterestSync(SharedPreferences prefs) {
@@ -346,6 +445,19 @@ class SimulationCondition {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble('kimchiFxSellMin', v);
     _kimchiFxSellMin = v;
+  }
+
+  Future<void> saveKimchiFxTrendFilterEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('kimchiFxTrendFilterEnabled', value);
+    _kimchiFxTrendFilterEnabled = value;
+  }
+
+  Future<void> saveKimchiFxTrendLookback(int value) async {
+    final v = value.clamp(minKimchiFxTrendLookback, maxKimchiFxTrendLookback);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('kimchiFxTrendLookback', v);
+    _kimchiFxTrendLookback = v;
   }
 
   Future<void> putKimchiFxDeltaCorrectionPrefs(bool value) async {

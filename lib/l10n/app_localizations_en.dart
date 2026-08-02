@@ -591,6 +591,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'New: hourly chart guide available';
 
   @override
+  String get kimchiFxTrendIntroTitle => 'FX MA trend filter';
+
+  @override
+  String get kimchiFxTrendIntroBody =>
+      'Large FX moves can cause losses even when kimchi premium looks fine. An «FX MA trend filter & stop» was added to reduce FX risk.\n\nBelow your N-day USD/KRW moving average, buys are blocked and open holds are stopped out. Trade alerts use the same rule. You can turn it on or off in K-premium strategy settings.';
+
+  @override
+  String get kimchiFxTrendNewBadgeSemanticLabel => 'New: FX MA trend filter';
+
+  @override
   String get kimchiFxBuyMaxLabel => 'Max buy FX (₩)';
 
   @override
@@ -615,6 +625,32 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get kimchiFxSellMinHelpBody =>
       'When the exchange rate is at or below this value, K-premium sells are skipped to help improve returns.';
+
+  @override
+  String get kimchiFxTrendFilterLabel => 'FX MA trend filter & stop';
+
+  @override
+  String get kimchiFxTrendFilterHelpBody =>
+      'Uses an N-day USD/KRW SMA. Daily = N bars; hourly = N×24. Below the MA: skip buys and exit holds. Early bars before the MA is ready still allow buys. Chart overlay shows the configured N-day MA.';
+
+  @override
+  String get kimchiFxTrendLookbackLabel => 'Trend MA (days)';
+
+  @override
+  String get kimchiFxTrendLookbackHint => 'e.g. 50';
+
+  @override
+  String kimchiFxMaCheckboxLabel(int days) {
+    return 'FX MA (${days}d)';
+  }
+
+  @override
+  String kimchiFxMaDaysLabel(int days) {
+    return 'FX ${days}d';
+  }
+
+  @override
+  String get kimchiExitReasonTrendStop => 'FX stop-loss';
 
   @override
   String get kimchiBuyThresholdHelpBody =>

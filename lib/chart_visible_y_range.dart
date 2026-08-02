@@ -37,7 +37,7 @@ class ChartVisibleYRange {
     return !t.isBefore(from) && !t.isAfter(to);
   }
 
-  /// 주 Y축(USDT ± 환율) 범위.
+  /// 주 Y축(USDT ± 환율 ± 환율 이평) 범위.
   static ChartVisibleYRange? primaryPrice({
     required List<USDTChartData> usdt,
     required List<ChartData> exchangeRates,
@@ -45,6 +45,9 @@ class ChartVisibleYRange {
     required DateTime to,
     bool includeUsdt = true,
     bool includeExchangeRate = true,
+    bool includeFxMa = false,
+    List<ChartData> fxMa = const [],
+    List<ChartData> fxMaExtra = const [],
     bool useCandleExtremes = false,
     double padFraction = 0.02,
   }) {
@@ -62,6 +65,16 @@ class ChartVisibleYRange {
     }
     if (includeExchangeRate) {
       for (final r in exchangeRates) {
+        if (!inWindow(r.time, from, to)) continue;
+        values.add(r.value);
+      }
+    }
+    if (includeFxMa) {
+      for (final r in fxMa) {
+        if (!inWindow(r.time, from, to)) continue;
+        values.add(r.value);
+      }
+      for (final r in fxMaExtra) {
         if (!inWindow(r.time, from, to)) continue;
         values.add(r.value);
       }

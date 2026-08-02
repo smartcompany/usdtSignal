@@ -10,6 +10,7 @@ import 'api_service.dart';
 import 'chart_crosshair.dart';
 import 'chart_visible_y_range.dart';
 import 'kimchi_fx_delta.dart';
+import 'kimchi_fx_trend_intro.dart';
 import 'kimchi_chart_tooltip.dart';
 import 'utils.dart';
 import 'simulation_model.dart';
@@ -76,12 +77,17 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
   /// 상단 차트 패널과 하단 체크 카드의 좌우 인셋을 동일하게 유지 (시각 정렬).
   static const double _panelPadH = 16;
 
+  bool showUsdt = true;
   bool showKimchiPremium = true;
   bool showGimchiTrading = false;
   bool showExchangeRate = true;
+  bool showFxMa = false;
   bool showKimchiPlotBands = false;
   List aiTradeResults = [];
   bool _markersVisible = true;
+
+  /// null: 아직 prefs 로드 전. `false`이면 전략 설정에 «NEW» 표시.
+  bool? _fxTrendIntroSeen;
 
   /// 현재 보이는 X 구간에 맞춘 Y축 (줌/팬마다 갱신).
   double? _primaryYMin;
@@ -140,6 +146,11 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
         _loadTradeSimulationMarkers();
       });
     }
+
+    loadKimchiFxTrendIntroSeen().then((seen) {
+      if (!mounted) return;
+      setState(() => _fxTrendIntroSeen = seen);
+    });
   }
 
   @override
@@ -156,6 +167,7 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
     if (!showGimchiTrading) return;
     await KimchiFxDeltaStore.instance.ensureLoaded(ApiService.shared);
     setState(() {
+      showUsdt = true;
       showKimchiPremium = false;
       showExchangeRate = false;
       aiTradeResults = SimulationModel.gimchiSimulateResults(
@@ -196,13 +208,25 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
     _lastFitFrom = from;
     _lastFitTo = to;
 
+    final hourly = widget.hourlyGranularity;
+    final fxMaDays = SimulationCondition.instance.kimchiFxTrendLookback;
+    final fxMa =
+        showFxMa
+            ? computeFxSmaSeries(
+              widget.exchangeRates,
+              fxMaBarsForDays(fxMaDays, hourly: hourly),
+            )
+            : const <ChartData>[];
+
     final primary = ChartVisibleYRange.primaryPrice(
       usdt: widget.usdtChartData,
       exchangeRates: widget.exchangeRates,
       from: from,
       to: to,
-      includeUsdt: true,
+      includeUsdt: showUsdt,
       includeExchangeRate: showExchangeRate,
+      includeFxMa: showFxMa,
+      fxMa: fxMa,
       useCandleExtremes: showGimchiTrading,
     );
     final kimchi =
@@ -250,8 +274,11 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
       availableDates: sortedDates,
       hourlyDateLabels: widget.hourlyGranularity,
     );
-    if (!mounted || !changed) return;
+    if (!mounted) return;
+    setState(() => _fxTrendIntroSeen = true);
+    if (!changed) return;
     setState(() {});
+    _refitYForLastWindow();
     if (showGimchiTrading) {
       await _loadTradeSimulationMarkers();
     }
@@ -294,15 +321,22 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
           centerTitle: true,
           iconTheme: IconThemeData(color: cs.onSurface, size: 22),
           actions: [
-            TextButton.icon(
-              onPressed: _openKimchiStrategySettings,
-              icon: Icon(Icons.tune, size: 18, color: cs.primary),
-              label: Text(
-                l10n(context).seeStrategy,
-                style: TextStyle(
-                  color: cs.primary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+            wrapWithNewFeatureBadge(
+              show: _fxTrendIntroSeen == false,
+              semanticLabel: l10n(context).kimchiFxTrendNewBadgeSemanticLabel,
+              iconSize: 26,
+              top: -8,
+              right: -6,
+              child: TextButton.icon(
+                onPressed: _openKimchiStrategySettings,
+                icon: Icon(Icons.tune, size: 18, color: cs.primary),
+                label: Text(
+                  l10n(context).seeStrategy,
+                  style: TextStyle(
+                    color: cs.primary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             ),
@@ -630,11 +664,7 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
       plotAreaBackgroundColor: chartSurface,
       plotAreaBorderColor: axisLineColor,
       plotAreaBorderWidth: 0,
-      legend: Legend(
-        isVisible: true,
-        position: LegendPosition.bottom,
-        textStyle: TextStyle(color: axisLabelColor, fontSize: 12),
-      ),
+      legend: const Legend(isVisible: false),
       margin: EdgeInsets.zero,
       primaryXAxis: _buildPrimaryXAxis(kimchiPlotBands, cs),
       primaryYAxis: _buildPrimaryYAxis(cs),
@@ -777,15 +807,21 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
     List<CartesianSeries> series = [];
 
     // USDT 차트 (라인 또는 캔들)
-    if (showGimchiTrading) {
-      series.add(_buildUSDTCandleSeries(l10n));
-    } else {
-      series.add(_buildUSDTLineSeries(l10n));
+    if (showUsdt) {
+      if (showGimchiTrading) {
+        series.add(_buildUSDTCandleSeries(l10n));
+      } else {
+        series.add(_buildUSDTLineSeries(l10n));
+      }
     }
 
     // 환율 차트
     if (showExchangeRate) {
       series.add(_buildExchangeRateSeries(l10n));
+    }
+
+    if (showFxMa) {
+      series.addAll(_buildFxMaSeries(l10n));
     }
 
     // 김치 프리미엄 차트
@@ -846,6 +882,29 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
     );
   }
 
+  List<LineSeries<ChartData, DateTime>> _buildFxMaSeries(
+    AppLocalizations l10n,
+  ) {
+    final hourly = widget.hourlyGranularity;
+    final days = SimulationCondition.instance.kimchiFxTrendLookback;
+    final ma = computeFxSmaSeries(
+      widget.exchangeRates,
+      fxMaBarsForDays(days, hourly: hourly),
+    );
+    return [
+      LineSeries<ChartData, DateTime>(
+        name: l10n.kimchiFxMaDaysLabel(days),
+        dataSource: ma,
+        xValueMapper: (ChartData data, _) => data.time,
+        yValueMapper: (ChartData data, _) => data.value,
+        color: const Color(0xFF0D9488),
+        width: 2,
+        dashArray: const <double>[8, 4],
+        animationDuration: 0,
+      ),
+    ];
+  }
+
   // 김치 프리미엄 시리즈
   LineSeries<ChartData, DateTime> _buildKimchiPremiumSeries(
     AppLocalizations l10n,
@@ -866,8 +925,20 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
         aiTradeResults
             .where((r) => r.sellDate != null && r.sellPrice != null)
             .toList();
-    final profitSells = sold.where((r) => r.profitRate >= 0).toList();
-    final stopLossSells = sold.where((r) => r.profitRate < 0).toList();
+    final fxStopLossSells =
+        sold.where((r) => r.exitReason == KimchiExitReason.trendStop).toList();
+    final kimchiStopLossSells =
+        sold
+            .where((r) => r.exitReason == null && r.profitRate < 0)
+            .toList();
+    final profitSells =
+        sold
+            .where(
+              (r) =>
+                  !fxStopLossSells.contains(r) &&
+                  !kimchiStopLossSells.contains(r),
+            )
+            .toList();
 
     return [
       ScatterSeries<dynamic, DateTime>(
@@ -896,10 +967,24 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
           height: 24,
         ),
       ),
-      if (stopLossSells.isNotEmpty)
+      if (kimchiStopLossSells.isNotEmpty)
         ScatterSeries<dynamic, DateTime>(
           name: l10n.kimchiPremiumStopLoss,
-          dataSource: stopLossSells,
+          dataSource: kimchiStopLossSells,
+          xValueMapper: (r, _) => r.sellDate!,
+          yValueMapper: (r, _) => r.sellPrice!,
+          markerSettings: MarkerSettings(
+            isVisible: _markersVisible,
+            shape: DataMarkerType.image,
+            image: ChartOnlyPage.sellStopLossMarkerImage,
+            width: 24,
+            height: 24,
+          ),
+        ),
+      if (fxStopLossSells.isNotEmpty)
+        ScatterSeries<dynamic, DateTime>(
+          name: l10n.kimchiExitReasonTrendStop,
+          dataSource: fxStopLossSells,
           xValueMapper: (r, _) => r.sellDate!,
           yValueMapper: (r, _) => r.sellPrice!,
           markerSettings: MarkerSettings(
@@ -932,7 +1017,8 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
     // 김프 매도/손절 일 경우 김치 프리미엄은 simulationResult의 usdExchageRateAtSell을 사용 계산
     if (args.header == l10n.aiSell ||
         args.header == l10n.kimchiPremiumSell ||
-        args.header == l10n.kimchiPremiumStopLoss) {
+        args.header == l10n.kimchiPremiumStopLoss ||
+        args.header == l10n.kimchiExitReasonTrendStop) {
       final simulationResult = getSimulationResult(clickedPoint.x);
       kimchiPremiumValue = simulationResult?.gimchiPremiumAtSell() ?? 0.0;
     } else if (args.header == l10n.aiBuy ||
@@ -1079,11 +1165,31 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
               runSpacing: 12,
               children: [
                 CheckBoxItem(
+                  value: showUsdt,
+                  label: l10n.usdt,
+                  color: const Color(0xFF7EB8FF),
+                  onChanged: (val) {
+                    setState(() => showUsdt = val ?? true);
+                    _refitYForLastWindow();
+                  },
+                ),
+                CheckBoxItem(
                   value: showExchangeRate,
                   label: l10n.exchangeRate,
                   color: const Color(0xFF86EFAC),
                   onChanged: (val) {
                     setState(() => showExchangeRate = val ?? true);
+                    _refitYForLastWindow();
+                  },
+                ),
+                CheckBoxItem(
+                  value: showFxMa,
+                  label: l10n.kimchiFxMaCheckboxLabel(
+                    SimulationCondition.instance.kimchiFxTrendLookback,
+                  ),
+                  color: const Color(0xFF2DD4BF),
+                  onChanged: (val) {
+                    setState(() => showFxMa = val ?? false);
                     _refitYForLastWindow();
                   },
                 ),
@@ -1106,6 +1212,7 @@ class _ChartOnlyPageState extends State<ChartOnlyPage> {
                     });
                     if (showGimchiTrading) {
                       setState(() {
+                        showUsdt = true;
                         showKimchiPremium = false;
                         showExchangeRate = false;
                       });

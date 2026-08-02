@@ -261,6 +261,9 @@
     }
   },
   "hourlyGranularityNewBadgeSemanticLabel": "새 기능: 시간 단위 차트 안내",
+  "kimchiFxTrendIntroTitle": "환율 이평 추세 필터",
+  "kimchiFxTrendIntroBody": "환율이 크게 움직일 때 김치 프리미엄만 보고 매매하면 손실이 날 수 있습니다. 환율 리스크 보정을 위해 «환율 이평 추세 필터·손절»이 추가되었습니다.\n\n설정한 일수의 환율 이동평균 아래에서는 매수를 막고, 보유 중이면 손절합니다. 매매 알림에도 같은 조건이 적용됩니다. 김프 전략 설정에서 켜고 끌 수 있습니다.",
+  "kimchiFxTrendNewBadgeSemanticLabel": "새 기능: 환율 이평 추세 필터",
   "kimchiFxBuyMaxLabel": "매수 최대 환율(₩)",
   "kimchiFxBuyMaxHint": "예: 2,000",
   "kimchiFxSellMinLabel": "매도 최저 환율(₩)",
@@ -269,6 +272,23 @@
   "kimchiFxRateLimitHelpTooltip": "설명 보기",
   "kimchiFxBuyMaxHelpBody": "환율이 설정된 이상 보다 높을 경우 매수를 방지 해서 수익률을 개선합니다",
   "kimchiFxSellMinHelpBody": "설정된 환율보다 낮을 경우 매도를 방지해서 수익률을 개선 할 수 있습니다",
+  "kimchiFxTrendFilterLabel": "환율 이평 추세 필터·손절",
+  "kimchiFxTrendFilterHelpBody": "설정한 N일 환율 SMA를 추세선으로 씁니다. 일봉이면 N일, 시간봉이면 N×24시간입니다. 이평 아래면 매수하지 않고 보유 중이면 손절합니다. 이평을 아직 못 구하는 초반 구간은 매수를 막지 않습니다. 차트에는 설정한 N일 이평을 표시합니다.",
+  "kimchiFxTrendLookbackLabel": "추세 이평(일)",
+  "kimchiFxTrendLookbackHint": "예: 50",
+  "kimchiFxMaCheckboxLabel": "환율 이평({days}일)",
+  "@kimchiFxMaCheckboxLabel": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "kimchiFxMaDaysLabel": "환율 {days}일",
+  "@kimchiFxMaDaysLabel": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "kimchiExitReasonTrendStop": "환율 손절",
   "kimchiBuyThresholdHelpBody": "김치 프리미엄(한국 USDT가 달러 환율 대비 얼마나 비싼지)이 입력한 % 이하일 때 매수 신호를 검토합니다. 값을 낮추면 더 싸게 보일 때만 매수하려 하고, 높이면 상대적으로 더 일찍 매수하는 설정에 가깝습니다.",
   "kimchiSellThresholdHelpBody": "김치 프리미엄이 입력한 % 이상일 때 매도 신호를 검토합니다. 값을 높이면 프리미엄이 더 커졌을 때만 매도하려 하고, 낮추면 비교적 작은 프리미엄에서도 매도 후보가 됩니다.",
   "kimchiFxDeltaCorrectionLabel": "환율별 김프 보정",

@@ -1162,6 +1162,24 @@ abstract class AppLocalizations {
   /// **'새 기능: 시간 단위 차트 안내'**
   String get hourlyGranularityNewBadgeSemanticLabel;
 
+  /// No description provided for @kimchiFxTrendIntroTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'환율 이평 추세 필터'**
+  String get kimchiFxTrendIntroTitle;
+
+  /// No description provided for @kimchiFxTrendIntroBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'환율이 크게 움직일 때 김치 프리미엄만 보고 매매하면 손실이 날 수 있습니다. 환율 리스크 보정을 위해 «환율 이평 추세 필터·손절»이 추가되었습니다.\n\n설정한 일수의 환율 이동평균 아래에서는 매수를 막고, 보유 중이면 손절합니다. 매매 알림에도 같은 조건이 적용됩니다. 김프 전략 설정에서 켜고 끌 수 있습니다.'**
+  String get kimchiFxTrendIntroBody;
+
+  /// No description provided for @kimchiFxTrendNewBadgeSemanticLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 기능: 환율 이평 추세 필터'**
+  String get kimchiFxTrendNewBadgeSemanticLabel;
+
   /// No description provided for @kimchiFxBuyMaxLabel.
   ///
   /// In ko, this message translates to:
@@ -1209,6 +1227,48 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'설정된 환율보다 낮을 경우 매도를 방지해서 수익률을 개선 할 수 있습니다'**
   String get kimchiFxSellMinHelpBody;
+
+  /// No description provided for @kimchiFxTrendFilterLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'환율 이평 추세 필터·손절'**
+  String get kimchiFxTrendFilterLabel;
+
+  /// No description provided for @kimchiFxTrendFilterHelpBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'설정한 N일 환율 SMA를 추세선으로 씁니다. 일봉이면 N일, 시간봉이면 N×24시간입니다. 이평 아래면 매수하지 않고 보유 중이면 손절합니다. 이평을 아직 못 구하는 초반 구간은 매수를 막지 않습니다. 차트에는 설정한 N일 이평을 표시합니다.'**
+  String get kimchiFxTrendFilterHelpBody;
+
+  /// No description provided for @kimchiFxTrendLookbackLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'추세 이평(일)'**
+  String get kimchiFxTrendLookbackLabel;
+
+  /// No description provided for @kimchiFxTrendLookbackHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'예: 50'**
+  String get kimchiFxTrendLookbackHint;
+
+  /// No description provided for @kimchiFxMaCheckboxLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'환율 이평({days}일)'**
+  String kimchiFxMaCheckboxLabel(int days);
+
+  /// No description provided for @kimchiFxMaDaysLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'환율 {days}일'**
+  String kimchiFxMaDaysLabel(int days);
+
+  /// No description provided for @kimchiExitReasonTrendStop.
+  ///
+  /// In ko, this message translates to:
+  /// **'환율 손절'**
+  String get kimchiExitReasonTrendStop;
 
   /// No description provided for @kimchiBuyThresholdHelpBody.
   ///

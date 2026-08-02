@@ -259,6 +259,9 @@
     }
   },
   "hourlyGranularityNewBadgeSemanticLabel": "新功能：按小时图表说明",
+  "kimchiFxTrendIntroTitle": "汇率均线趋势过滤",
+  "kimchiFxTrendIntroBody": "汇率大幅波动时，仅看泡菜溢价也可能亏损。为降低汇率风险，已加入「汇率均线趋势过滤与止损」。\n\n低于所设 N 日美元兑韩元均线时不买入，持仓则止损。交易提醒使用相同规则。可在泡菜策略设置中开关。",
+  "kimchiFxTrendNewBadgeSemanticLabel": "新功能：汇率均线趋势过滤",
   "kimchiFxBuyMaxLabel": "买入最高汇率(₩)",
   "kimchiFxBuyMaxHint": "例如 2,000",
   "kimchiFxSellMinLabel": "卖出最低汇率(₩)",
@@ -267,6 +270,23 @@
   "kimchiFxRateLimitHelpTooltip": "查看说明",
   "kimchiFxBuyMaxHelpBody": "当汇率高于或等于设定值时跳过买入，有助于改善收益。",
   "kimchiFxSellMinHelpBody": "当汇率低于或等于设定值时跳过卖出，有助于改善收益。",
+  "kimchiFxTrendFilterLabel": "汇率均线趋势过滤与止损",
+  "kimchiFxTrendFilterHelpBody": "以 N 日美元兑韩元 SMA 为趋势线。日线为 N 根；小时线为 N×24。低于均线则不买入、持仓则止损。均线尚未算出的初期仍允许买入。图表显示所设 N 日均线。",
+  "kimchiFxTrendLookbackLabel": "趋势均线(日)",
+  "kimchiFxTrendLookbackHint": "例如 50",
+  "kimchiFxMaCheckboxLabel": "汇率均线({days}日)",
+  "@kimchiFxMaCheckboxLabel": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "kimchiFxMaDaysLabel": "汇率{days}日",
+  "@kimchiFxMaDaysLabel": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "kimchiExitReasonTrendStop": "汇率止损",
   "kimchiBuyThresholdHelpBody": "当韩国 USDT 相对美元兑韩元汇率的泡菜溢价小于或等于该百分比时，会考虑买入。数值越低越偏向“更便宜才买”，越高则越早考虑买入。",
   "kimchiSellThresholdHelpBody": "当溢价大于或等于该百分比时，会考虑卖出。数值越高需要溢价更大才卖，越低则对较小溢价也可能卖出。",
   "kimchiFxDeltaCorrectionLabel": "按汇率的泡菜溢价调整",

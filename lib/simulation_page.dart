@@ -12,6 +12,7 @@ import 'package:usdt_signal/kimchi_fx_delta.dart';
 import 'package:usdt_signal/kimchi_fx_delta_client_tuning.dart';
 import 'package:usdt_signal/kimchi_fx_delta_tuning_dialog.dart';
 import 'package:usdt_signal/kimchi_strategy_explain.dart';
+import 'package:usdt_signal/kimchi_fx_trend_intro.dart';
 import 'package:usdt_signal/l10n/app_localizations.dart';
 import 'package:usdt_signal/simulation_model.dart';
 import 'utils.dart';
@@ -287,6 +288,9 @@ class SimulationPage extends StatefulWidget {
     List<DateTime>? availableDates,
     bool hourlyDateLabels = false,
   }) async {
+    await showKimchiFxTrendIntroOnceIfNeeded(context);
+    if (!context.mounted) return false;
+
     final result = await showDialog<Map<String, Object?>>(
       context: context,
       builder: (context) {
@@ -304,11 +308,16 @@ class SimulationPage extends StatefulWidget {
             SimulationCondition.instance.kimchiFxSellMin.round(),
           ),
         );
+        final fxTrendLookbackCtrl = TextEditingController(
+          text: SimulationCondition.instance.kimchiFxTrendLookback.toString(),
+        );
 
         double buy = SimulationCondition.instance.kimchiBuyThreshold;
         double sell = SimulationCondition.instance.kimchiSellThreshold;
         bool useKimchiFxDeltaCorr =
             SimulationCondition.instance.kimchiFxDeltaCorrectionEnabled;
+        bool useFxTrendFilter =
+            SimulationCondition.instance.kimchiFxTrendFilterEnabled;
         final sortedDates = (availableDates ?? <DateTime>[]).toList()..sort();
         DateTime? startDate =
             SimulationCondition.instance.kimchiStartDate ?? defaultStartDate;
@@ -335,7 +344,8 @@ class SimulationPage extends StatefulWidget {
           builder: (context, setState) {
             return LiquidGlassDialog(
               title: Text(l10n(context).changeStrategy),
-              content: Column(
+              content: SingleChildScrollView(
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
@@ -559,6 +569,63 @@ class SimulationPage extends StatefulWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Checkbox(
+                          value: useFxTrendFilter,
+                          onChanged: (v) {
+                            setState(() {
+                              useFxTrendFilter = v ?? false;
+                            });
+                          },
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(l10n(context).kimchiFxTrendFilterLabel),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.help_outline),
+                        tooltip: l10n(context).kimchiFxRateLimitHelpTooltip,
+                        onPressed: () {
+                          _showKimchiFxRateHelpDialog(
+                            context,
+                            title: l10n(context).kimchiFxRateLimitHelpTitle,
+                            body: l10n(context).kimchiFxTrendFilterHelpBody,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  if (useFxTrendFilter) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          l10n(context).kimchiFxTrendLookbackLabel,
+                          maxLines: 2,
+                          softWrap: true,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextFormField(
+                            controller: fxTrendLookbackCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                              hintText:
+                                  l10n(context).kimchiFxTrendLookbackHint,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   if (sortedDates.isNotEmpty) ...[
                     Row(
@@ -636,6 +703,7 @@ class SimulationPage extends StatefulWidget {
                   ),
                 ],
               ),
+              ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
@@ -657,6 +725,10 @@ class SimulationPage extends StatefulWidget {
                     );
                     final fxSellParsed = double.tryParse(fxSellDigits) ?? 0.0;
 
+                    final lookbackParsed =
+                        int.tryParse(fxTrendLookbackCtrl.text.trim()) ??
+                        SimulationCondition.defaultKimchiFxTrendLookback;
+
                     Navigator.of(context).pop({
                       'buy': buy,
                       'sell': sell,
@@ -665,6 +737,8 @@ class SimulationPage extends StatefulWidget {
                       'kimchiFxBuyMax': fxBuyParsed,
                       'kimchiFxSellMin': fxSellParsed,
                       'kimchiFxDeltaCorrection': useKimchiFxDeltaCorr,
+                      'kimchiFxTrendFilterEnabled': useFxTrendFilter,
+                      'kimchiFxTrendLookback': lookbackParsed,
                     });
                   },
                   child: Text(l10n(context).confirm),
@@ -688,6 +762,12 @@ class SimulationPage extends StatefulWidget {
           (result['kimchiFxSellMin'] as num?)?.toDouble() ?? 0.0;
       final kimchiFxDeltaCorrection =
           result['kimchiFxDeltaCorrection'] as bool? ?? false;
+      final kimchiFxTrendFilterEnabled =
+          result['kimchiFxTrendFilterEnabled'] as bool? ??
+          SimulationCondition.defaultKimchiFxTrendFilterEnabled;
+      final kimchiFxTrendLookback =
+          (result['kimchiFxTrendLookback'] as num?)?.toInt() ??
+          SimulationCondition.defaultKimchiFxTrendLookback;
 
       final isSuccess = await ApiService.shared.saveAndSyncUserData({
         UserDataKey.gimchiBuyPercent: buy,
@@ -695,6 +775,8 @@ class SimulationPage extends StatefulWidget {
         UserDataKey.gimchiFxBuyMax: kimchiFxBuyMax,
         UserDataKey.gimchiFxSellMin: kimchiFxSellMin,
         UserDataKey.kimchiFxDeltaCorrection: kimchiFxDeltaCorrection,
+        UserDataKey.kimchiFxTrendFilterEnabled: kimchiFxTrendFilterEnabled,
+        UserDataKey.kimchiFxTrendLookback: kimchiFxTrendLookback,
       });
 
       if (isSuccess) {
@@ -708,6 +790,12 @@ class SimulationPage extends StatefulWidget {
         await SimulationCondition.instance.saveKimchiFxSellMin(kimchiFxSellMin);
         await SimulationCondition.instance.putKimchiFxDeltaCorrectionPrefs(
           kimchiFxDeltaCorrection,
+        );
+        await SimulationCondition.instance.saveKimchiFxTrendFilterEnabled(
+          kimchiFxTrendFilterEnabled,
+        );
+        await SimulationCondition.instance.saveKimchiFxTrendLookback(
+          kimchiFxTrendLookback,
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -731,6 +819,9 @@ class _SimulationPageState extends State<SimulationPage>
   bool loading = true;
   String? error;
   bool isCardExpanded = true; // 카드 확장/축소 상태
+
+  /// null: 아직 prefs 로드 전. `false`이면 전략 설정에 «NEW» 표시.
+  bool? _fxTrendIntroSeen;
 
   // 소수점 4자리까지 표시하는 포맷
   final NumberFormat krwFormat = NumberFormat("#,##0.#", "ko_KR");
@@ -756,6 +847,10 @@ class _SimulationPageState extends State<SimulationPage>
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    loadKimchiFxTrendIntroSeen().then((seen) {
+      if (!mounted) return;
+      setState(() => _fxTrendIntroSeen = seen);
+    });
     runSimulation();
   }
 
@@ -1070,7 +1165,9 @@ class _SimulationPageState extends State<SimulationPage>
       availableDates: sortedDates,
       hourlyDateLabels: widget.hourlyGranularity,
     );
-    if (!mounted || !changed) return;
+    if (!mounted) return;
+    setState(() => _fxTrendIntroSeen = true);
+    if (!changed) return;
     await runSimulation();
   }
 
@@ -1085,12 +1182,22 @@ class _SimulationPageState extends State<SimulationPage>
           style: _TitleStyles.appBarTitle(context),
         ),
         actions: [
-          TextButton.icon(
-            onPressed: _openKimchiStrategySettings,
-            icon: Icon(Icons.tune, size: 18, color: cs.primary),
-            label: Text(
-              l10n(context).seeStrategy,
-              style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+          wrapWithNewFeatureBadge(
+            show: _fxTrendIntroSeen == false,
+            semanticLabel: l10n(context).kimchiFxTrendNewBadgeSemanticLabel,
+            iconSize: 26,
+            top: -8,
+            right: -6,
+            child: TextButton.icon(
+              onPressed: _openKimchiStrategySettings,
+              icon: Icon(Icons.tune, size: 18, color: cs.primary),
+              label: Text(
+                l10n(context).seeStrategy,
+                style: TextStyle(
+                  color: cs.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ),
         ],
@@ -2064,6 +2171,16 @@ class _SimulationPageState extends State<SimulationPage>
                         context,
                       ).copyWith(color: Colors.white),
                     ),
+                    if (r.exitReason == KimchiExitReason.trendStop) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n(context).kimchiExitReasonTrendStop,
+                        style: _CardStyles.cardDate(context).copyWith(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Text(
                       _simDateLabel(r.sellDate),
@@ -2428,6 +2545,9 @@ class SimulationYieldData {
   });
 }
 
+/// 김프 시뮬 청산 사유 (익절 / 환율 이평 추세 이탈 손절)
+enum KimchiExitReason { takeProfit, trendStop }
+
 class SimulationResult {
   final DateTime analysisDate;
   final DateTime? buyDate;
@@ -2440,6 +2560,7 @@ class SimulationResult {
   final double? finalUSDT;
   final double? usdExchangeRateAtBuy; // ← 추가
   final double? usdExchangeRateAtSell; // ← 추가
+  final KimchiExitReason? exitReason;
 
   SimulationResult({
     required this.analysisDate,
@@ -2453,6 +2574,7 @@ class SimulationResult {
     this.finalUSDT,
     this.usdExchangeRateAtBuy, // ← 추가
     this.usdExchangeRateAtSell, // ← 추가
+    this.exitReason,
   });
 
   // 매도시 김치 프리미엄 계산 함수

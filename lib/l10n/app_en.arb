@@ -261,6 +261,9 @@
     }
   },
   "hourlyGranularityNewBadgeSemanticLabel": "New: hourly chart guide available",
+  "kimchiFxTrendIntroTitle": "FX MA trend filter",
+  "kimchiFxTrendIntroBody": "Large FX moves can cause losses even when kimchi premium looks fine. An «FX MA trend filter & stop» was added to reduce FX risk.\n\nBelow your N-day USD/KRW moving average, buys are blocked and open holds are stopped out. Trade alerts use the same rule. You can turn it on or off in K-premium strategy settings.",
+  "kimchiFxTrendNewBadgeSemanticLabel": "New: FX MA trend filter",
   "kimchiFxBuyMaxLabel": "Max buy FX (₩)",
   "kimchiFxBuyMaxHint": "e.g. 2,000",
   "kimchiFxSellMinLabel": "Min sell FX (₩)",
@@ -269,6 +272,23 @@
   "kimchiFxRateLimitHelpTooltip": "Show explanation",
   "kimchiFxBuyMaxHelpBody": "When the exchange rate is at or above this value, K-premium buys are skipped to help improve returns.",
   "kimchiFxSellMinHelpBody": "When the exchange rate is at or below this value, K-premium sells are skipped to help improve returns.",
+  "kimchiFxTrendFilterLabel": "FX MA trend filter & stop",
+  "kimchiFxTrendFilterHelpBody": "Uses an N-day USD/KRW SMA. Daily = N bars; hourly = N×24. Below the MA: skip buys and exit holds. Early bars before the MA is ready still allow buys. Chart overlay shows the configured N-day MA.",
+  "kimchiFxTrendLookbackLabel": "Trend MA (days)",
+  "kimchiFxTrendLookbackHint": "e.g. 50",
+  "kimchiFxMaCheckboxLabel": "FX MA ({days}d)",
+  "@kimchiFxMaCheckboxLabel": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "kimchiFxMaDaysLabel": "FX {days}d",
+  "@kimchiFxMaDaysLabel": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "kimchiExitReasonTrendStop": "FX stop-loss",
   "kimchiBuyThresholdHelpBody": "Kimchi premium (how much Korea’s USDT price sits above the USD/KRW rate) at or below this percent is treated as a buy signal. Lower values aim to buy when the premium is smaller; higher values allow buying sooner.",
   "kimchiSellThresholdHelpBody": "Premium at or above this percent is treated as a sell signal. Higher values wait for a larger premium before selling; lower values may sell on smaller premiums.",
   "kimchiFxDeltaCorrectionLabel": "Kimchi adjustment by FX",

@@ -24,6 +24,7 @@ import 'api_service.dart';
 import 'chart_crosshair.dart';
 import 'chart_visible_y_range.dart';
 import 'kimchi_fx_delta.dart';
+import 'kimchi_fx_trend_intro.dart';
 import 'kimchi_chart_tooltip.dart';
 import 'utils.dart';
 import 'widgets.dart';
@@ -259,6 +260,8 @@ class _MyHomePageState extends State<MyHomePage>
   double? _kimchiYMin;
   double? _kimchiYMax;
   Timer? _yFitDebounce;
+  DateTime? _lastMainFitFrom;
+  DateTime? _lastMainFitTo;
 
   String? strategyText;
   List<USDTChartData> usdtChartData = [];
@@ -321,6 +324,9 @@ class _MyHomePageState extends State<MyHomePage>
   /// null: 아직 prefs 로드 전. `false`이면 «NEW» 표시 후 최초 탭 시 안내.
   bool? _hourlyIntroSeen;
 
+  /// null: 아직 prefs 로드 전. `false`이면 김프 전략 설정에 «NEW» 표시.
+  bool? _fxTrendIntroSeen;
+
   final PageController _infoPageController = PageController();
   int _infoPageIndex = 0;
   FundingRateInfo? _xrpFundingRate;
@@ -370,6 +376,12 @@ class _MyHomePageState extends State<MyHomePage>
       final seen = await loadHourlyGranularityIntroSeen();
       if (!mounted) return;
       setState(() => _hourlyIntroSeen = seen);
+    }());
+
+    unawaited(() async {
+      final seen = await loadKimchiFxTrendIntroSeen();
+      if (!mounted) return;
+      setState(() => _fxTrendIntroSeen = seen);
     }());
 
     // 앱 시작 이벤트 로깅
@@ -790,6 +802,8 @@ class _MyHomePageState extends State<MyHomePage>
   }
 
   void _applyMainChartYAxisFit(DateTime from, DateTime to) {
+    _lastMainFitFrom = from;
+    _lastMainFitTo = to;
     final primary = ChartVisibleYRange.primaryPrice(
       usdt: usdtChartData,
       exchangeRates: exchangeRates,
@@ -3138,7 +3152,9 @@ class _MyHomePageState extends State<MyHomePage>
       availableDates: sortedDates,
       hourlyDateLabels: _chartGranularity == MainChartGranularity.hourly,
     );
-    if (!mounted || !changed) return;
+    if (!mounted) return;
+    setState(() => _fxTrendIntroSeen = true);
+    if (!changed) return;
     if (_chartGranularity == MainChartGranularity.daily) {
       await _reloadDailyYieldsAfterChartRestore();
     } else {
@@ -3217,33 +3233,43 @@ class _MyHomePageState extends State<MyHomePage>
                   ),
                 ),
                 // 전략보기 버튼
-                OutlinedButton.icon(
-                  icon: Icon(
-                    Icons.lightbulb_outline,
-                    color: cs.primary,
-                    size: 16,
-                  ),
-                  label: Text(
-                    title,
-                    style: TextStyle(
+                wrapWithNewFeatureBadge(
+                  show: _fxTrendIntroSeen == false,
+                  semanticLabel:
+                      l10n(context).kimchiFxTrendNewBadgeSemanticLabel,
+                  iconSize: 26,
+                  top: -12,
+                  right: -10,
+                  child: OutlinedButton.icon(
+                    icon: Icon(
+                      Icons.lightbulb_outline,
                       color: cs.primary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
+                      size: 16,
                     ),
+                    label: Text(
+                      title,
+                      style: TextStyle(
+                        color: cs.primary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(
+                        color: cs.primary.withValues(alpha: 0.85),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: _openKimchiStrategySettings,
                   ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: cs.primary.withValues(alpha: 0.85)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    minimumSize: const Size(0, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: _openKimchiStrategySettings,
                 ),
               ],
             ),

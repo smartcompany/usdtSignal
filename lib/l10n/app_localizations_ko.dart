@@ -579,6 +579,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get hourlyGranularityNewBadgeSemanticLabel => '새 기능: 시간 단위 차트 안내';
 
   @override
+  String get kimchiFxTrendIntroTitle => '환율 이평 추세 필터';
+
+  @override
+  String get kimchiFxTrendIntroBody =>
+      '환율이 크게 움직일 때 김치 프리미엄만 보고 매매하면 손실이 날 수 있습니다. 환율 리스크 보정을 위해 «환율 이평 추세 필터·손절»이 추가되었습니다.\n\n설정한 일수의 환율 이동평균 아래에서는 매수를 막고, 보유 중이면 손절합니다. 매매 알림에도 같은 조건이 적용됩니다. 김프 전략 설정에서 켜고 끌 수 있습니다.';
+
+  @override
+  String get kimchiFxTrendNewBadgeSemanticLabel => '새 기능: 환율 이평 추세 필터';
+
+  @override
   String get kimchiFxBuyMaxLabel => '매수 최대 환율(₩)';
 
   @override
@@ -603,6 +613,32 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get kimchiFxSellMinHelpBody =>
       '설정된 환율보다 낮을 경우 매도를 방지해서 수익률을 개선 할 수 있습니다';
+
+  @override
+  String get kimchiFxTrendFilterLabel => '환율 이평 추세 필터·손절';
+
+  @override
+  String get kimchiFxTrendFilterHelpBody =>
+      '설정한 N일 환율 SMA를 추세선으로 씁니다. 일봉이면 N일, 시간봉이면 N×24시간입니다. 이평 아래면 매수하지 않고 보유 중이면 손절합니다. 이평을 아직 못 구하는 초반 구간은 매수를 막지 않습니다. 차트에는 설정한 N일 이평을 표시합니다.';
+
+  @override
+  String get kimchiFxTrendLookbackLabel => '추세 이평(일)';
+
+  @override
+  String get kimchiFxTrendLookbackHint => '예: 50';
+
+  @override
+  String kimchiFxMaCheckboxLabel(int days) {
+    return '환율 이평($days일)';
+  }
+
+  @override
+  String kimchiFxMaDaysLabel(int days) {
+    return '환율 $days일';
+  }
+
+  @override
+  String get kimchiExitReasonTrendStop => '환율 손절';
 
   @override
   String get kimchiBuyThresholdHelpBody =>

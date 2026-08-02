@@ -76,6 +76,70 @@ class SimulationModel {
     );
   }
 
+  /// 시리즈 끝 구간의 SMA. 봉 부족이면 null.
+  static double? fxSmaAtEnd(List<double> fxValuesEndingAtCurrent, int lookbackBars) {
+    if (lookbackBars < 2 ||
+        fxValuesEndingAtCurrent.length < lookbackBars) {
+      return null;
+    }
+    final window = fxValuesEndingAtCurrent.sublist(
+      fxValuesEndingAtCurrent.length - lookbackBars,
+    );
+    var sum = 0.0;
+    for (final v in window) {
+      if (v <= 0) return null;
+      sum += v;
+    }
+    final sma = sum / lookbackBars;
+    if (sma <= 0 || sma.isNaN) return null;
+    return sma;
+  }
+
+  /// 현재 환율이 SMA보다 낮으면 true. 이평 계산 불가면 false.
+  static bool fxBelowSma(List<double> fxValuesEndingAtCurrent, int lookbackBars) {
+    final sma = fxSmaAtEnd(fxValuesEndingAtCurrent, lookbackBars);
+    if (sma == null) return false;
+    final current = fxValuesEndingAtCurrent.last;
+    return current > 0 && current < sma;
+  }
+
+  static int _fxTrendLookbackBars({required bool hourly}) {
+    final days = SimulationCondition.instance.kimchiFxTrendLookback;
+    return fxMaBarsForDays(days, hourly: hourly);
+  }
+
+  /// 추세 필터 ON + 이평 아래이면 매수 차단.
+  /// 이평을 아직 못 구하면(초기 구간) 차단하지 않음 → 매수 가능.
+  static bool fxTrendBlocksBuyFromValues(
+    List<double> fxValuesEndingAtCurrent, {
+    required bool hourly,
+  }) {
+    if (!SimulationCondition.instance.kimchiFxTrendFilterEnabled) return false;
+    final lookback = _fxTrendLookbackBars(hourly: hourly);
+    return fxBelowSma(fxValuesEndingAtCurrent, lookback);
+  }
+
+  /// [fxPoints] 간격으로 일/시간봉 판별 후, 이평 아래이면 매수 차단.
+  static bool fxTrendBlocksBuyFromRates(List<ChartData> exchangeRates) {
+    if (exchangeRates.isEmpty) return false;
+    if (!SimulationCondition.instance.kimchiFxTrendFilterEnabled) return false;
+    final hourly = fxSeriesLooksHourly(exchangeRates);
+    return fxTrendBlocksBuyFromValues(
+      exchangeRates.map((e) => e.value).toList(),
+      hourly: hourly,
+    );
+  }
+
+  /// 보유 중 이평 하향 이탈 손절.
+  static bool fxTrendShouldExitFromValues(
+    List<double> fxValuesEndingAtCurrent, {
+    required bool hourly,
+  }) {
+    if (!SimulationCondition.instance.kimchiFxTrendFilterEnabled) return false;
+    final lookback = _fxTrendLookbackBars(hourly: hourly);
+    return fxBelowSma(fxValuesEndingAtCurrent, lookback);
+  }
+
   // 김치 시뮬레이션 결과 계산
   static List<SimulationResult> gimchiSimulateResults(
     List<ChartData> usdExchangeRates,
@@ -97,6 +161,7 @@ class SimulationModel {
     DateTime? buyDate;
     double? buyPrice;
     double? sellPrice;
+    double? buyFx;
 
     // 날짜 오름차순 정렬
     final sortedDates = usdtMap.keys.toList()..sort();
@@ -135,42 +200,105 @@ class SimulationModel {
 
     final fxBuyMax = SimulationCondition.instance.kimchiFxBuyMax;
     final fxSellMin = SimulationCondition.instance.kimchiFxSellMin;
+    final fxTrendExitEnabled =
+        SimulationCondition.instance.kimchiFxTrendFilterEnabled;
 
+    final fxSeriesAligned = <double>[];
     for (final date in sortedDates) {
+      fxSeriesAligned.add(usdExchangeRatesMap[date] ?? 0.0);
+    }
+    final fxAsChartData = [
+      for (var i = 0; i < sortedDates.length; i++)
+        ChartData(sortedDates[i], fxSeriesAligned[i]),
+    ];
+    final fxHourly = fxSeriesLooksHourly(fxAsChartData);
+
+    void clearPosition() {
+      buyDate = null;
+      buyPrice = null;
+      buyFx = null;
+      sellPrice = null;
+      unselledResult = null;
+    }
+
+    void recordSell({
+      required DateTime date,
+      required double fillPrice,
+      required KimchiExitReason exitReason,
+      required double usdExchangeRate,
+    }) {
+      sellDate = date;
+      sellPrice = fillPrice;
+      double actualSellPrice = fillPrice;
+      if (sellFee != null && sellFee > 0) {
+        actualSellPrice = actualSellPrice * (1 - sellFee / 100);
+      }
+
+      final usdtAmount = totalKRW / buyPrice!;
+      final finalKRW = usdtAmount * actualSellPrice;
+      final profit = finalKRW - totalKRW;
+      final profitRate = profit / totalKRW * 100;
+
+      simResults.add(
+        SimulationResult(
+          analysisDate: date,
+          buyDate: buyDate,
+          buyPrice: buyPrice!,
+          sellDate: sellDate,
+          sellPrice: sellPrice,
+          profit: profit,
+          profitRate: profitRate,
+          finalKRW: finalKRW,
+          finalUSDT: null,
+          usdExchangeRateAtBuy: buyFx ?? usdExchangeRatesMap[buyDate],
+          usdExchangeRateAtSell: usdExchangeRate,
+          exitReason: exitReason,
+        ),
+      );
+
+      totalKRW = compound ? finalKRW : initialKRW;
+      dailyEquityOut?.add(totalKRW);
+      clearPosition();
+    }
+
+    for (var i = 0; i < sortedDates.length; i++) {
+      final date = sortedDates[i];
       final usdtDay = usdtMap[date];
-      final usdExchangeRate = usdExchangeRatesMap[date] ?? 0.0;
+      final usdExchangeRate = fxSeriesAligned[i];
       final usdtLow = usdtDay?.low ?? 0.0;
       final usdtHigh = usdtDay?.high ?? 0.0;
-
-      double buyTargetPrice = 0.0;
-      double sellTargetPrice = 0.0;
+      final usdtClose = usdtDay?.close ?? 0.0;
 
       final (buyThreshold, sellThreshold) = getKimchiThresholds();
 
       final d =
           KimchiFxDeltaStore.instance.deltaForFxWhenEnabled(usdExchangeRate)!;
-      buyTargetPrice =
+      final buyTargetPrice =
           usdExchangeRate * (1 + (buyThreshold - d) / 100);
-      sellTargetPrice =
+      final sellTargetPrice =
           usdExchangeRate * (1 + (sellThreshold - d) / 100);
 
-      // 매수 조건: 프리미엄 buyThreshold% 미만, 아직 매수 안한 상태
+      // 매수: 김프 + (추세 필터) 이평 아래가 아닐 것. 이평 미계산(초기)은 허용.
       if (buyPrice == null) {
-        // 매도 대기 상태가 아니어야 매수
         if (sellPrice == null) {
           final fxBlocksBuy =
               fxBuyMax > 0 &&
               usdExchangeRate > 0 &&
               usdExchangeRate >= fxBuyMax;
-          if (!fxBlocksBuy && buyTargetPrice >= usdtLow) {
-            // 100원에 매수 하려고 했는데 고가가 90원이라면 그냥 90원에 매수 하겠지
+          final fxWindow = fxSeriesAligned.sublist(0, i + 1);
+          final trendBlocksBuy = fxTrendBlocksBuyFromValues(
+            fxWindow,
+            hourly: fxHourly,
+          );
+          if (!fxBlocksBuy &&
+              !trendBlocksBuy &&
+              buyTargetPrice >= usdtLow) {
             buyPrice = min(buyTargetPrice, usdtHigh);
-            // 수수료 적용: 실제 매수 금액 = 매수 금액 * (1 + 수수료율)
             if (buyFee != null && buyFee > 0) {
-              buyPrice = buyPrice * (1 + buyFee / 100);
+              buyPrice = buyPrice! * (1 + buyFee / 100);
             }
             buyDate = date;
-
+            buyFx = usdExchangeRate > 0 ? usdExchangeRate : null;
             print(
               'Buy condition met: buyDate=$buyDate, buyPrice=$buyPrice, buyTargetPrice=$buyTargetPrice, usdtLow=$usdtLow',
             );
@@ -185,78 +313,59 @@ class SimulationModel {
         continue;
       }
 
-      bool canSell = _isSellCondition(usdtMap, date, buyDate);
+      final canSell = _isSellCondition(usdtMap, date, buyDate);
+      final fxWindow = fxSeriesAligned.sublist(0, i + 1);
+
+      // 환율 N일 SMA 하향 이탈 손절
+      if (canSell &&
+          fxTrendExitEnabled &&
+          fxTrendShouldExitFromValues(fxWindow, hourly: fxHourly)) {
+        final fill = usdtClose > 0 ? usdtClose : usdtLow;
+        print(
+          'FX SMA trend stop: date=$date, fx=$usdExchangeRate, fill=$fill',
+        );
+        recordSell(
+          date: date,
+          fillPrice: fill,
+          exitReason: KimchiExitReason.trendStop,
+          usdExchangeRate: usdExchangeRate,
+        );
+        continue;
+      }
 
       final fxBlocksSell =
           fxSellMin > 0 &&
           usdExchangeRate > 0 &&
           usdExchangeRate <= fxSellMin;
 
-      // 매도 조건: 프리미엄 sellThreshold% 초과, 이미 매수한 상태
+      // 김프 익절
       if (canSell && !fxBlocksSell && sellTargetPrice <= usdtHigh) {
-        sellDate = date;
-        // 매도 가격이 100원인데 저가가 110원 이면 그냥 110원에 매도 그래서 둘중 높은값
-        sellPrice = max(sellTargetPrice, usdtLow);
-        // 매도 시 수수료 적용: 실제 매도 금액 = 매도 금액 * (1 - 수수료율)
-        double actualSellPrice = sellPrice;
-        if (sellFee != null && sellFee > 0) {
-          final originalPrice = actualSellPrice;
-          actualSellPrice = actualSellPrice * (1 - sellFee / 100);
-          print(
-            '매도 수수료 적용: 원래 가격=$originalPrice, 수수료율=$sellFee%, 실제 매도 가격=$actualSellPrice',
-          );
-        } else {
-          print('매도 수수료 미적용: sellFee=$sellFee');
-        }
+        final fill = max(sellTargetPrice, usdtLow);
         print(
-          'Sell condition met: sellDate=$sellDate, buyDate=$buyDate, buyPrice=$buyPrice, sellPrice(원래)=$sellPrice, actualSellPrice(수수료적용)=$actualSellPrice',
+          'Sell condition met: sellDate=$date, buyDate=$buyDate, buyPrice=$buyPrice, sellPrice=$fill',
         );
-
-        // 수익 계산
-        final usdtAmount = totalKRW / buyPrice;
-        final finalKRW = usdtAmount * actualSellPrice;
-        final profit = finalKRW - totalKRW;
-        final profitRate = profit / totalKRW * 100;
-
-        simResults.add(
-          SimulationResult(
-            analysisDate: date,
-            buyDate: buyDate,
-            buyPrice: buyPrice,
-            sellDate: sellDate,
-            sellPrice: sellPrice,
-            profit: profit,
-            profitRate: profitRate,
-            finalKRW: finalKRW,
-            finalUSDT: null,
-            usdExchangeRateAtBuy: usdExchangeRatesMap[buyDate],
-            usdExchangeRateAtSell: usdExchangeRatesMap[sellDate],
-          ),
+        recordSell(
+          date: date,
+          fillPrice: fill,
+          exitReason: KimchiExitReason.takeProfit,
+          usdExchangeRate: usdExchangeRate,
         );
-
-        // 다음 거래: 복리면 매도 후 금액, 아니면 초기 자본만 매수에 사용
-        totalKRW = compound ? finalKRW : initialKRW;
-        dailyEquityOut?.add(totalKRW);
-        buyDate = null;
-        buyPrice = null;
-        sellPrice = null;
-        unselledResult = null;
       } else {
         final usdtPrice = usdtMap[date]?.close;
-        final usdtCount = totalKRW / buyPrice;
+        final usdtCount = totalKRW / buyPrice!;
         final finalKRW = usdtCount * (usdtPrice ?? 0);
 
         unselledResult = SimulationResult(
           analysisDate: date,
           buyDate: buyDate,
-          buyPrice: buyPrice,
+          buyPrice: buyPrice!,
           sellDate: null,
           sellPrice: null,
           profit: 0,
           profitRate: 0,
           finalKRW: finalKRW,
           finalUSDT: usdtCount,
-          usdExchangeRateAtBuy: usdExchangeRatesMap[buyDate],
+          usdExchangeRateAtBuy: buyFx ?? usdExchangeRatesMap[buyDate],
           usdExchangeRateAtSell: null,
         );
         dailyEquityOut?.add(
@@ -266,7 +375,7 @@ class SimulationModel {
     }
 
     if (unselledResult != null) {
-      simResults.add(unselledResult);
+      simResults.add(unselledResult!);
     }
 
     return simResults;
@@ -477,6 +586,7 @@ class SimulationModel {
             fxBuyMax > 0 &&
             exchangeRateValue > 0 &&
             exchangeRateValue >= fxBuyMax;
+        final fxTrendBlocksBuyKimchi = fxTrendBlocksBuyFromRates(exchangeRates);
         final fxBlocksSellKimchi =
             fxSellMin > 0 &&
             exchangeRateValue > 0 &&
@@ -501,7 +611,7 @@ class SimulationModel {
         }
 
         if (currentPrice > buyPriceKimchi) {
-          if (fxBlocksBuyKimchi) {
+          if (fxBlocksBuyKimchi || fxTrendBlocksBuyKimchi) {
             return null;
           }
           return (

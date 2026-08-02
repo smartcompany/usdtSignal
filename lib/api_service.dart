@@ -838,6 +838,8 @@ enum UserDataKey {
   kimchiFxDeltaCorrection,
   kimchiFxDeltaClientOverride,
   kimchiFxDeltaClientTuningJson,
+  kimchiFxTrendFilterEnabled,
+  kimchiFxTrendLookback,
 }
 
 extension UserDataKeyExt on UserDataKey {
@@ -863,6 +865,10 @@ extension UserDataKeyExt on UserDataKey {
         return 'kimchiFxDeltaClientOverride';
       case UserDataKey.kimchiFxDeltaClientTuningJson:
         return 'kimchiFxDeltaClientTuningJson';
+      case UserDataKey.kimchiFxTrendFilterEnabled:
+        return 'kimchiFxTrendFilterEnabled';
+      case UserDataKey.kimchiFxTrendLookback:
+        return 'kimchiFxTrendLookback';
     }
   }
 }

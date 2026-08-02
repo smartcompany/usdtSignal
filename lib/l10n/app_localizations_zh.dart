@@ -576,6 +576,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hourlyGranularityNewBadgeSemanticLabel => '新功能：按小时图表说明';
 
   @override
+  String get kimchiFxTrendIntroTitle => '汇率均线趋势过滤';
+
+  @override
+  String get kimchiFxTrendIntroBody =>
+      '汇率大幅波动时，仅看泡菜溢价也可能亏损。为降低汇率风险，已加入「汇率均线趋势过滤与止损」。\n\n低于所设 N 日美元兑韩元均线时不买入，持仓则止损。交易提醒使用相同规则。可在泡菜策略设置中开关。';
+
+  @override
+  String get kimchiFxTrendNewBadgeSemanticLabel => '新功能：汇率均线趋势过滤';
+
+  @override
   String get kimchiFxBuyMaxLabel => '买入最高汇率(₩)';
 
   @override
@@ -598,6 +608,32 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get kimchiFxSellMinHelpBody => '当汇率低于或等于设定值时跳过卖出，有助于改善收益。';
+
+  @override
+  String get kimchiFxTrendFilterLabel => '汇率均线趋势过滤与止损';
+
+  @override
+  String get kimchiFxTrendFilterHelpBody =>
+      '以 N 日美元兑韩元 SMA 为趋势线。日线为 N 根；小时线为 N×24。低于均线则不买入、持仓则止损。均线尚未算出的初期仍允许买入。图表显示所设 N 日均线。';
+
+  @override
+  String get kimchiFxTrendLookbackLabel => '趋势均线(日)';
+
+  @override
+  String get kimchiFxTrendLookbackHint => '例如 50';
+
+  @override
+  String kimchiFxMaCheckboxLabel(int days) {
+    return '汇率均线($days日)';
+  }
+
+  @override
+  String kimchiFxMaDaysLabel(int days) {
+    return '汇率$days日';
+  }
+
+  @override
+  String get kimchiExitReasonTrendStop => '汇率止损';
 
   @override
   String get kimchiBuyThresholdHelpBody =>
