@@ -254,6 +254,8 @@ class _MyHomePageState extends State<MyHomePage>
   bool showKimchiPremium = true; // 김치 프리미엄 표시 여부
   bool showGimchiTrading = false;
   bool showExchangeRate = true; // 환율 표시 여부 추가
+  bool _exchangeRateErrorShown = false;
+  bool _headlineFxUnavailable = false;
 
   double? _primaryYMin;
   double? _primaryYMax;
@@ -640,11 +642,23 @@ class _MyHomePageState extends State<MyHomePage>
       if (!mounted) return;
 
       final usdt = await ApiService.shared.fetchLatestUSDTData();
-      final exchangeRate = await ApiService.shared.fetchLatestExchangeRate();
+      double? exchangeRate;
+      try {
+        exchangeRate = await ApiService.shared.fetchLatestExchangeRate();
+      } catch (e) {
+        print('환율 데이터 가져오기 실패: $e');
+        if (mounted) {
+          setState(() {
+            _headlineFxUnavailable = true;
+            _headlineSpotFx = null;
+          });
+          _notifyExchangeRateError(e);
+        }
+      }
 
       if (!mounted) return;
 
-      if (usdtChartData.isEmpty || usdtMap.isEmpty || exchangeRates.isEmpty) {
+      if (usdtChartData.isEmpty || usdtMap.isEmpty) {
         return;
       }
 
@@ -659,13 +673,17 @@ class _MyHomePageState extends State<MyHomePage>
           _headlineSpotUsdt = usdt;
         }
         if (exchangeRate != null) {
-          exchangeRates.safeLast?.value = exchangeRate;
+          _headlineFxUnavailable = false;
+          _exchangeRateErrorShown = false;
+          if (exchangeRates.isNotEmpty) {
+            exchangeRates.safeLast?.value = exchangeRate;
+          }
           _headlineSpotFx = exchangeRate;
+          kimchiPremium.safeLast?.value = gimchiPremium(
+            usdtChartData.safeLast?.close ?? 0,
+            exchangeRate,
+          );
         }
-        kimchiPremium.safeLast?.value = gimchiPremium(
-          usdtChartData.safeLast?.close ?? 0,
-          exchangeRates.safeLast?.value ?? 0,
-        );
       });
     });
   }
@@ -942,12 +960,6 @@ class _MyHomePageState extends State<MyHomePage>
       usdtMap = results[1] as Map<DateTime, USDTChartData>;
       kimchiPremium = results[2] as List<ChartData>;
 
-      final exchangeRate = await ApiService.shared.fetchLatestExchangeRate();
-      if (exchangeRate != null) {
-        exchangeRates.safeLast?.value = exchangeRate;
-      }
-
-      // usdtChartData 등 기존 파싱 로직은 필요시 추가
       usdtChartData = [];
       usdtMap.forEach((key, value) {
         final close = value.close;
@@ -957,13 +969,29 @@ class _MyHomePageState extends State<MyHomePage>
         usdtChartData.add(USDTChartData(key, open, close, high, low));
       });
       usdtChartData.sort((a, b) => a.time.compareTo(b.time));
-
-      kimchiPremium.safeLast?.value = gimchiPremium(
-        usdtChartData.safeLast?.close ?? 0,
-        exchangeRates.safeLast?.value ?? 0,
-      );
       _headlineSpotUsdt = usdtChartData.safeLast?.close;
-      _headlineSpotFx = exchangeRates.safeLast?.value;
+
+      double? exchangeRate;
+      Object? fxError;
+      try {
+        exchangeRate = await ApiService.shared.fetchLatestExchangeRate();
+      } catch (e) {
+        fxError = e;
+        print('환율 데이터 가져오기 실패: $e');
+      }
+      if (exchangeRate != null) {
+        exchangeRates.safeLast?.value = exchangeRate;
+        _headlineSpotFx = exchangeRate;
+        _headlineFxUnavailable = false;
+        _exchangeRateErrorShown = false;
+        kimchiPremium.safeLast?.value = gimchiPremium(
+          usdtChartData.safeLast?.close ?? 0,
+          exchangeRate,
+        );
+      } else if (fxError != null) {
+        _headlineSpotFx = null;
+        _headlineFxUnavailable = true;
+      }
 
       // 메인 화면 로딩 완료 후 백그라운드에서 전략 데이터 로딩
       _loadStrategyInBackground();
@@ -982,6 +1010,9 @@ class _MyHomePageState extends State<MyHomePage>
       if (_chartGranularity == MainChartGranularity.daily && mounted) {
         _persistDailyChartsSnapshotIfDaily();
       }
+      if (fxError != null && mounted) {
+        _notifyExchangeRateError(fxError);
+      }
     } catch (e) {
       setState(() {
         _loading = false;
@@ -990,7 +1021,7 @@ class _MyHomePageState extends State<MyHomePage>
         if (ApiService.shared.usdtMaintenance) {
           _showMaintenanceNoticeDialog();
         } else {
-          _showRetryDialog();
+          _showRetryDialog(error: e);
         }
       }
     }
@@ -1201,13 +1232,31 @@ class _MyHomePageState extends State<MyHomePage>
       });
       unawaited(() async {
         final spotUsdt = await usdtFut;
-        final spotFx = await fxFut;
+        double? spotFx;
+        try {
+          spotFx = await fxFut;
+        } catch (e) {
+          print('환율 데이터 가져오기 실패: $e');
+          if (mounted) {
+            setState(() {
+              _headlineFxUnavailable = true;
+              _headlineSpotFx = null;
+              if (spotUsdt != null) {
+                _headlineSpotUsdt = spotUsdt;
+              }
+            });
+            _notifyExchangeRateError(e);
+          }
+          return;
+        }
         if (!mounted) return;
         setState(() {
           if (spotUsdt != null) {
             _headlineSpotUsdt = spotUsdt;
           }
           if (spotFx != null) {
+            _headlineFxUnavailable = false;
+            _exchangeRateErrorShown = false;
             _headlineSpotFx = spotFx;
           }
         });
@@ -1993,12 +2042,50 @@ class _MyHomePageState extends State<MyHomePage>
     }
   }
 
-  void _showRetryDialog() {
+  void _notifyExchangeRateError(Object error) {
+    if (!mounted || _exchangeRateErrorShown) return;
+    _exchangeRateErrorShown = true;
+    final cs = Theme.of(context).colorScheme;
+    LiquidGlassDialog.show(
+      context: context,
+      title: Text(l10n(context).exchangeRateLoadFailed),
+      content: Text(
+        error.toString(),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: cs.onSurfaceVariant,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n(context).confirm),
+        ),
+      ],
+    );
+  }
+
+  void _showRetryDialog({Object? error}) {
+    final cs = Theme.of(context).colorScheme;
     LiquidGlassDialog.show(
       context: context,
       barrierDismissible: false,
       title: Text(l10n(context).loadingFail),
-      content: Text(l10n(context).failedToload),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n(context).failedToload),
+          if (error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              error.toString(),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -2508,11 +2595,14 @@ class _MyHomePageState extends State<MyHomePage>
     const kimchiAccent = Color(0xFFFBBF24);
 
     final usdtShown = _headlineSpotUsdt ?? todayUsdt?.close;
-    final fxShown = _headlineSpotFx ?? todayRate?.value;
+    final fxShown =
+        _headlineFxUnavailable ? null : (_headlineSpotFx ?? todayRate?.value);
     final kpShown =
-        usdtShown != null && fxShown != null && fxShown.abs() > 1e-12
-            ? gimchiPremium(usdtShown, fxShown)
-            : todayKimchi?.value;
+        _headlineFxUnavailable
+            ? null
+            : (usdtShown != null && fxShown != null && fxShown.abs() > 1e-12
+                ? gimchiPremium(usdtShown, fxShown)
+                : todayKimchi?.value);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,

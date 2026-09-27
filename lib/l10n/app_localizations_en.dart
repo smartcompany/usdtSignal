@@ -66,6 +66,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loadingFail => 'Loading failed';
 
   @override
+  String get exchangeRateLoadFailed => 'Couldn\'t load the exchange rate.';
+
+  @override
   String get serviceMaintenanceNotice => 'Currently under maintenance.';
 
   @override

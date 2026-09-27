@@ -33,6 +33,7 @@
   "failedToSaveAlarm": "알림 설정을 저장하는데 실패했습니다.",
   "failedToload": "데이터를 불러오는데 실패했습니다.\n다시 시도하시겠습니까?",
   "loadingFail": "불러오기 실패",
+  "exchangeRateLoadFailed": "환율 정보를 불러오지 못했습니다.",
   "serviceMaintenanceNotice": "현재 점검 중입니다.",
   "moveToSetting": "설정으로 이동",
   "needPermission": "알림 권한 필요",

@@ -202,6 +202,12 @@ abstract class AppLocalizations {
   /// **'불러오기 실패'**
   String get loadingFail;
 
+  /// No description provided for @exchangeRateLoadFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'환율 정보를 불러오지 못했습니다.'**
+  String get exchangeRateLoadFailed;
+
   /// No description provided for @serviceMaintenanceNotice.
   ///
   /// In ko, this message translates to:

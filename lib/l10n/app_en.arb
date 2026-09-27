@@ -33,6 +33,7 @@
   "failedToSaveAlarm": "Failed to save alarm setting",
   "failedToload": "Failed to load",
   "loadingFail": "Loading failed",
+  "exchangeRateLoadFailed": "Couldn't load the exchange rate.",
   "serviceMaintenanceNotice": "Currently under maintenance.",
   "moveToSetting": "Go to settings",
   "needPermission": "Permission required",

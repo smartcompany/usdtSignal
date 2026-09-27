@@ -66,6 +66,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loadingFail => '加载失败';
 
   @override
+  String get exchangeRateLoadFailed => '未能加载汇率信息。';
+
+  @override
   String get serviceMaintenanceNotice => '当前正在维护中。';
 
   @override
@@ -501,10 +504,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get initialCapitalInvalid => '请输入有效数字。';
 
   @override
-  String get finalValue => '최종 가치';
+  String get finalValue => '最终价值';
 
   @override
-  String get aiSimulatedTradeTitle => 'AI 모의 투자';
+  String get aiSimulatedTradeTitle => 'AI 模拟交易';
 
   @override
   String get kimchiSimulatedTradeTitle => '泡菜溢价模拟投资';

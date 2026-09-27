@@ -187,20 +187,9 @@ class ApiService {
   }
 
   Future<double?> fetchLatestExchangeRate() async {
-    try {
-      final resut = await fetchExchangeRateData(justLatest: true);
-      if (resut.isNotEmpty) {
-        // 가장 최근의 환율 데이터 반환
-        resut.sort((a, b) => b.time.compareTo(a.time));
-        return resut.first.value;
-      } else {
-        print('환율 데이터가 비어 있습니다.');
-        return null;
-      }
-    } catch (e) {
-      print('환율 데이터 가져오기 실패: $e');
-      return null;
-    }
+    final resut = await fetchExchangeRateData(justLatest: true);
+    resut.sort((a, b) => b.time.compareTo(a.time));
+    return resut.first.value;
   }
 
   // USDT 데이터
@@ -234,25 +223,25 @@ class ApiService {
   Future<List<ChartData>> fetchExchangeRateData({
     bool justLatest = false,
   }) async {
-    try {
-      final url = justLatest ? latestExchangeRateUrl : rateHistoryUrl;
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        final List<ChartData> rate = [];
-        data.forEach((key, value) {
-          rate.add(ChartData(DateTime.parse(key), value.toDouble()));
-        });
-        rate.sort((a, b) => a.time.compareTo(b.time));
-        return rate;
-      } else {
-        print('환율 데이터 가져오기 실패: ${response.statusCode}');
-        return [];
-      }
-    } catch (e) {
-      print('환율 데이터 가져오기 실패: $e');
-      return [];
+    final url = justLatest ? latestExchangeRateUrl : rateHistoryUrl;
+    final response = await http.get(Uri.parse(url));
+    if (response.statusCode != 200) {
+      throw Exception('환율 정보 오류: ${response.statusCode}');
     }
+    final data = json.decode(response.body);
+    if (data is! Map || data['error'] != null) {
+      throw Exception('환율 정보 오류');
+    }
+    final List<ChartData> rate = [];
+    data.forEach((key, value) {
+      if (value is! num) return;
+      rate.add(ChartData(DateTime.parse(key.toString()), value.toDouble()));
+    });
+    if (rate.isEmpty) {
+      throw Exception('환율 정보 오류');
+    }
+    rate.sort((a, b) => a.time.compareTo(b.time));
+    return rate;
   }
 
   /// 업비트/FX 시간 데이처 JSON을 시간축으로 맞춘 뒤 김프·차트 입력을 생성합니다.
